@@ -35,6 +35,10 @@ final class AppModel {
         return 600
     }
 
+    init() {
+        Night.excludeRecordingsFromBackup()
+    }
+
     // MARK: Recording
 
     func start() async {

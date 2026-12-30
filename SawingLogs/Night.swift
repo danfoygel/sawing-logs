@@ -50,11 +50,22 @@ struct Night: Identifiable, Hashable, Sendable {
         try FileManager.default.createDirectory(
             at: night.folder, withIntermediateDirectories: true,
             attributes: [.protectionKey: FileProtectionType.completeUntilFirstUserAuthentication])
-        var root = Self.root
+        try excludeFromBackup(root)
+        return night
+    }
+
+    /// Marks every folder of recordings, including the first test build's. A failure with one doesn't stop the rest.
+    static func excludeRecordingsFromBackup(in folders: [URL] = [root, oldTests]) {
+        for folder in folders { try? excludeFromBackup(folder) }
+    }
+
+    /// Does nothing for a folder that isn't there.
+    private static func excludeFromBackup(_ folder: URL) throws {
+        guard FileManager.default.fileExists(atPath: folder.path) else { return }
+        var folder = folder
         var values = URLResourceValues()
         values.isExcludedFromBackup = true
-        try root.setResourceValues(values)
-        return night
+        try folder.setResourceValues(values)
     }
 
     /// Where a zip for sharing is made. Clips and zips are copies of bedroom audio, so they go too.
