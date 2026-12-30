@@ -19,6 +19,8 @@ settings:
     TARGETED_DEVICE_FAMILY: "1"
 
 # In-app bug reports, in Debug builds only: see SawingLogs/BugReports.swift.
+# The package is private: the Mac building the app needs git access to it. GitHub's workflows never build the app.
+# Not pinned, on purpose: like the other apps that use it, this takes each compatible 1.x version.
 packages:
   BugFiler:
     url: https://github.com/danfoygel/bugfiler
