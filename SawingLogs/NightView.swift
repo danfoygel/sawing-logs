@@ -10,6 +10,7 @@ struct NightView: View {
     @State private var reviewing = false
     @State private var confirmingDelete = false
     @State private var export: URL?
+    @State private var isOnScreen = false
     @Environment(\.dismiss) private var dismiss
 
     var body: some View {
@@ -56,7 +57,16 @@ struct NightView: View {
         .sheet(isPresented: $reviewing) {
             if let report { ReviewView(model: model, report: report, review: $review) }
         }
-        .onDisappear { model.stopPlayback() }
+        // A zip is a snapshot of the night, so new results make it stale.
+        .onChange(of: model.revision) { export = nil }
+        .onAppear { isOnScreen = true }
+        .onDisappear {
+            isOnScreen = false
+            model.stopPlayback()
+            // The zip is a second copy of the night's audio, so it goes with the screen.
+            try? FileManager.default.removeItem(at: night.exportURL)
+            export = nil
+        }
     }
 
     private func summary(_ report: NightReport, _ episodes: [Episode]) -> some View {
@@ -145,9 +155,10 @@ struct NightView: View {
     }
 
     private func prepareExport() {
+        let revision = model.revision
         Task {
             do {
-                export = try await Task.detached {
+                let zip = try await Task.detached {
                     var output: Result<URL, Error> = .failure(CocoaError(.fileWriteUnknown))
                     var coordination: NSError?
                     // Reading a folder "for uploading" hands back a temporary zip of it.
@@ -162,6 +173,9 @@ struct NightView: View {
                     if let coordination { throw coordination }
                     return try output.get()
                 }.value
+                // The screen may have gone, or the night changed, while the zip was being made.
+                if isOnScreen, revision == model.revision { export = zip }
+                else { try? FileManager.default.removeItem(at: zip) }
             } catch { model.message = error.localizedDescription }
         }
     }

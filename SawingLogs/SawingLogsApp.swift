@@ -5,6 +5,7 @@ struct SawingLogsApp: App {
     @State private var model: AppModel
 
     init() {
+        Night.removeTemporaryCopies()
         #if DEBUG
         SampleNight.prepare()
         #endif
