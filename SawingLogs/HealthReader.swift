@@ -29,6 +29,9 @@ struct HealthReader: Sendable {
     }
 
     func read(_ range: DateInterval) async throws -> RingData {
+        #if DEBUG
+        if SampleNight.screen != nil { return SampleNight.ring(in: range) }
+        #endif
         guard HKHealthStore.isHealthDataAvailable() else { return RingData() }
         let spo2 = HKQuantityType(.oxygenSaturation), heartRate = HKQuantityType(.heartRate)
         try await store.requestAuthorization(toShare: [], read: [spo2, heartRate])

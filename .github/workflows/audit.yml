@@ -1,0 +1,47 @@
+# bugflow's audit (github.com/danfoygel/bugflow, .github/workflows/audit.yml): each week main has moved, Claude reads
+# the whole code repo for security, functionality and performance problems and files each new one as an issue labeled
+# `audit`. Goes in a private code repo as .github/workflows/audit.yml (any name; keep it once it has run, as the last
+# successful run of this file is the last audit). Only in a private repo, as the issues list weaknesses with file and
+# line, unless `allow-public` below opts a public one in.
+#
+# The issues are bug reports, triaged by the code repo's claude-triage.yml and fixed once you 👍 a plan, when its issues
+# are reports: the code repo holds the bug reports, or bugflow.json has `"code_issues": {"label": "audit"}` beside a
+# bug repository. What to cover, skip and never write in an issue goes in .github/bugflow.md's "Audit" section.
+#
+# Secret in this repository: CLAUDE_CODE_OAUTH_TOKEN (`claude setup-token`), the same one the review uses.
+
+name: Audit
+
+on:
+  schedule:
+    - cron: "17 9 * * 1"   # Mondays, 09:17 UTC; any time, off the hour (`17 9 * * *` for nightly)
+  workflow_dispatch:
+    inputs:
+      force:
+        description: Audit even if main hasn't changed since the last audit
+        type: boolean
+        default: true
+      focus:
+        description: Optional extra focus for this run (a part of the app, a kind of problem)
+        type: string
+        default: ""
+
+concurrency:
+  group: audit
+  cancel-in-progress: false
+
+jobs:
+  bugflow:
+    uses: danfoygel/bugflow/.github/workflows/audit.yml@v1
+    with:
+      force: ${{ github.event_name == 'workflow_dispatch' && inputs.force }}
+      focus: ${{ inputs.focus || '' }}
+      # No checks: the Swift needs Xcode, which this Linux runner doesn't have.
+      # This repo is public, so the issues, run logs and summary pages are too (Dan's choice).
+      allow-public: true
+    secrets:
+      CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+    permissions:
+      actions: write   # reads the last audit's run; starts triage for each new issue
+      contents: read
+      issues: write
