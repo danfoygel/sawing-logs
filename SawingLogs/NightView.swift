@@ -166,7 +166,7 @@ struct NightView: View {
     }
 }
 
-private struct LogView: View {
+struct LogView: View {
     let events: [NightEvent]
     var body: some View {
         List(Array(events.enumerated()), id: \.offset) { _, event in
@@ -178,7 +178,7 @@ private struct LogView: View {
     }
 }
 
-private struct EpisodesView: View {
+struct EpisodesView: View {
     let model: AppModel
     let report: NightReport
     let episodes: [Episode]
@@ -200,7 +200,7 @@ private struct EpisodesView: View {
     }
 }
 
-private struct ReviewView: View {
+struct ReviewView: View {
     let model: AppModel
     let report: NightReport
     @Binding var review: Review?

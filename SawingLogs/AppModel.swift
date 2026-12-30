@@ -79,6 +79,16 @@ final class AppModel {
         hasOldTests = FileManager.default.fileExists(atPath: Night.oldTests.path)
     }
 
+    #if DEBUG
+    /// Shows the recording screen without using the mic.
+    func showSampleRecording() {
+        status = Recorder.Status(keeping: true, elapsed: 5400, kept: 3600, lines: nights.first?.events().dropLast().map {
+            "\($0.date.formatted(date: .omitted, time: .standard))  \($0.text)"
+        } ?? [])
+        isRunning = true
+    }
+    #endif
+
     // MARK: Finding snores
 
     func analyze(_ night: Night) {
