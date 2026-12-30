@@ -15,7 +15,7 @@ struct AudioGate: Sendable {
 
     /// `playingAtStart` must be read before our own audio session is activated,
     /// so that silencing the other app can't be mistaken for nothing playing.
-    init(playingAtStart: Bool, quietNeeded: TimeInterval = 120, fallbackAfter: TimeInterval = 45 * 60) {
+    init(playingAtStart: Bool, quietNeeded: TimeInterval = 120, fallbackAfter: TimeInterval = 32 * 60) {
         self.quietNeeded = quietNeeded
         self.fallbackAfter = fallbackAfter
         keeping = playingAtStart ? nil : .nothingPlaying

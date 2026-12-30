@@ -7,7 +7,7 @@ An iPhone app that records the night, finds the snoring, and shows it on one tim
 ## What it does
 
 - Records all night with the phone locked, in 10-minute files that stay readable if the app is killed.
-- Runs alongside a podcast or radio app, and keeps no audio until that has been quiet for 2 minutes. After 45 minutes it starts keeping audio anyway.
+- Runs alongside a podcast or radio app, and keeps no audio until that has been quiet for 2 minutes. After 32 minutes it starts keeping audio anyway.
 - Finds snoring after you tap Stop, using Apple's built-in sound classifier.
 - Shows snoring, loudness, SpO2 and heart rate on a shared time axis. Drag across it to pick a moment and play it.
 - Marks every gap in the recording, with a reason if one is known.

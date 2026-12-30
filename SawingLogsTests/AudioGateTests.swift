@@ -40,6 +40,15 @@ struct AudioGateTests {
         #expect(gate.keeping == .fallback)
     }
 
+    @Test func fallsBackAfter32MinutesByDefault() {
+        var gate = AudioGate(playingAtStart: true)
+        let startedEarly = gate.update(at: 32 * 60 - 1, otherAudioPlaying: true)
+        #expect(!startedEarly)
+        let started = gate.update(at: 32 * 60, otherAudioPlaying: true)
+        #expect(started)
+        #expect(gate.keeping == .fallback)
+    }
+
     @Test func startsOnlyOnceAndNeverGoesBack() {
         var gate = AudioGate(playingAtStart: true, quietNeeded: 5, fallbackAfter: 2700)
         _ = gate.update(at: 1, otherAudioPlaying: false)
