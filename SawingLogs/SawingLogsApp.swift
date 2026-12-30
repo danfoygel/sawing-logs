@@ -14,7 +14,10 @@ struct SawingLogsApp: App {
     var body: some Scene {
         WindowGroup {
             #if DEBUG
-            if let screen = SampleNight.screen { SampleView(model: model, screen: screen) } else { ContentView(model: model) }
+            Group {
+                if let screen = SampleNight.screen { SampleView(model: model, screen: screen) } else { ContentView(model: model) }
+            }
+            .modifier(BugReportsRoot(model: model))
             #else
             ContentView(model: model)
             #endif

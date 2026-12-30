@@ -8,7 +8,7 @@
   "public": true,
   "verify": [
     "xcodegen generate   # always: SawingLogs.xcodeproj is generated and git-ignored",
-    { "run": "xcodebuild -project SawingLogs.xcodeproj -scheme SawingLogs -configuration Release -destination 'generic/platform=iOS Simulator' -derivedDataPath build/release ARCHS=arm64 -quiet build && ! grep -q \"Couldn't write the sample nights\" build/release/Build/Products/Release-iphonesimulator/SawingLogs.app/SawingLogs", "parallel": true, "note": "Release must compile without the #if DEBUG code, and have nothing of SampleNight.swift in it" },
+    { "run": "xcodebuild -project SawingLogs.xcodeproj -scheme SawingLogs -configuration Release -destination 'generic/platform=iOS Simulator' -derivedDataPath build/release ARCHS=arm64 -quiet build && ! grep -q \"Couldn't write the sample nights\" build/release/Build/Products/Release-iphonesimulator/SawingLogs.app/SawingLogs && ! grep -rqiE 'bugfiler|bugreporttoken' build/release/Build/Products/Release-iphonesimulator/SawingLogs.app", "parallel": true, "note": "Release must compile without the #if DEBUG code, and have nothing of SampleNight.swift or BugFiler (the bug button, its token and bundles) in it" },
     { "run": "xcodebuild test -project SawingLogs.xcodeproj -scheme SawingLogs -destination 'platform=iOS Simulator,name=iPhone 17' -derivedDataPath build -parallel-testing-enabled NO ARCHS=arm64 -quiet", "note": "builds the Debug app too, for screenshots. Fixes going at once share this simulator: if it fails to launch or install rather than on a test, run it again" }
   ],
   "checks_after_merge": [

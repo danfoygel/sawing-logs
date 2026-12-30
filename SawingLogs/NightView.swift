@@ -46,6 +46,7 @@ struct NightView: View {
         }
         .navigationTitle(report?.range.lowerBound.formatted(date: .abbreviated, time: .shortened) ?? "Night")
         .navigationBarTitleDisplayMode(.inline)
+        .reportsBugs()
         .task(id: model.revision) {
             let loaded = await Task.detached { NightReport.load(night) }.value
             report = loaded
@@ -175,6 +176,7 @@ struct LogView: View {
                 .foregroundStyle(event.kind == .problem ? .red : .primary)
         }
         .navigationTitle("Log")
+        .reportsBugs()
     }
 }
 
@@ -195,6 +197,7 @@ struct EpisodesView: View {
             }
         }
         .navigationTitle("Episodes")
+        .reportsBugs()
         .toolbar { if model.isPlaying { Button("Stop", systemImage: "stop.fill") { model.stopPlayback() } } }
         .onDisappear { model.stopPlayback() }
     }
@@ -225,6 +228,7 @@ struct ReviewView: View {
             .controlSize(.large)
             .padding()
             .toolbar { Button("Done") { dismiss() } }
+            .reportsBugs()
             .onAppear(perform: play)
             .onDisappear { model.stopPlayback() }
         }
