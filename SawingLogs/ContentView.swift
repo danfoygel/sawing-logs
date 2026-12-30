@@ -41,7 +41,7 @@ struct ContentView: View {
             }
             Button("Start") { Task { await model.start() } }.disabled(model.isBusy)
         } footer: {
-            Text("If you fall asleep to audio, play it first, then tap Start. Nothing is kept until other audio has been quiet for 2 minutes.")
+            Text("If you fall asleep to audio, play it first, then tap Start. Nothing is kept until other audio has been quiet for 2 minutes, or 32 minutes have passed since Start.")
         }
         Section("Nights") {
             if model.nights.isEmpty { Text("None yet").foregroundStyle(.secondary) }

@@ -20,7 +20,7 @@ the risk check, merges them.
   into episodes)? The threshold slider changes only the second.
 - Missing ring readings: `HealthReader.swift`. Only ViHealth's overnight series count, and Health never says whether
   reading was refused.
-- Not bugs: nothing kept while other audio plays (until it's been quiet for 2 minutes, or 45 minutes pass), the
+- Not bugs: nothing kept while other audio plays (until it's been quiet for 2 minutes, or 32 minutes pass), the
   recording ending when the app is swiped away, loudness being uncalibrated.
 - A combined score, naming a condition, or smoothing or filling in readings goes against what the app is: say so, and
   leave the call to Dan.
