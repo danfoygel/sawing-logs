@@ -10,6 +10,7 @@ struct ContentView: View {
                 if model.isRunning { recording } else { ready }
             }
             .navigationTitle("Sawing Logs")
+            .reportsBugs()
             .navigationDestination(for: Night.self) { NightView(model: model, night: $0) }
             .alert("Problem", isPresented: Binding(get: { model.message != nil }, set: { if !$0 { model.message = nil } })) {
                 Button("OK") {}

@@ -15,7 +15,7 @@ An iPhone app that records the night, finds the snoring, and shows it on one tim
 
 ## Privacy
 
-Everything stays on the phone unless you share a night yourself. The app has no network code, analytics or cloud sync, and its recordings are excluded from device backups. It reads Health data and never writes any. A bedroom recording can pick up other people, so tell anyone who shares the room.
+Everything stays on the phone unless you share a night or send a bug report yourself. The app has no analytics or cloud sync, and its recordings are excluded from device backups. Only Debug builds have any network code, for [bug reports](#bug-reports). It reads Health data and never writes any. A bedroom recording can pick up other people, so tell anyone who shares the room.
 
 ## Build
 
@@ -24,4 +24,18 @@ Needs Xcode 27.2, iOS 27.2 and [XcodeGen](https://github.com/yonaskolb/XcodeGen)
 1. To run on an iPhone, create `Local.xcconfig` with your own `BUNDLE_PREFIX` and `DEVELOPMENT_TEAM`. Git ignores it.
 2. Run `xcodegen generate`, then open `SawingLogs.xcodeproj`.
 
+The project uses a private package, [BugFiler](https://github.com/danfoygel/bugfiler), so building it in any configuration needs git access to that repository. Without that, remove it from `project.yml` along with the "Bug reports" script, delete `SawingLogs/BugReports.swift`, and remove `.modifier(BugReportsRoot(…))` and the `.reportsBugs()` lines.
+
 SpO2 and heart rate are read from the overnight series that the ViHealth app saves to Apple Health. Everything else works without a ring.
+
+## Bug reports
+
+Debug builds have a ladybug button on every screen. It opens a form with a picture of the screen, and files what's sent as an issue in the private `danfoygel/sawing-logs-bugs`. Release builds, so the App Store, TestFlight and ad hoc builds, have no button, token or BugFiler code.
+
+- **What a report carries:** what you write, the pictures, the app and iOS versions, the iPhone model, and a few settings and counts. It never adds recordings or Health readings, but a picture of a night shows that night's results, so remove it or cross them out if you'd rather not send them.
+- **In the code:** `SawingLogs/BugReports.swift`. A new screen gets `.reportsBugs()` next to its `navigationTitle`.
+- **The token:** a fine-grained GitHub token for `danfoygel/sawing-logs-bugs` only, with **Issues: Read and write**. Store it once in the Mac's keychain, and `scripts/bug-reports-build.sh` puts it in Debug builds. Without it the app still builds, and reports wait on the iPhone.
+
+```bash
+security add-generic-password -U -a "$USER" -s sawing-logs-bug-reports -w
+```
