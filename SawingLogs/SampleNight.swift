@@ -155,6 +155,8 @@ struct SampleView: View {
             guard let night = model.nights.first else { return }
             let loaded = await Task.detached { NightReport.load(night) }.value
             if screen == .recording { model.showSampleRecording() }
+            // These show the night outside ContentView, and it has to count as open to be shared.
+            if screen == .night || screen == .nightEnd { model.path = [loaded.night] }
             if screen == .review {
                 review = Review(windows: loaded.slots.map { ($0.start.addingTimeInterval(-Window.step / 2), $0.snoring) }, threshold: 0.5)
             }

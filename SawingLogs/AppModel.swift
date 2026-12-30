@@ -14,6 +14,13 @@ final class AppModel {
     /// Goes up when a night's results change, so open screens reload.
     private(set) var revision = 0
     private(set) var isPlaying = false
+    /// The night that's open. Its zip for sharing, a second copy of the audio, goes when it's closed. Screens pushed
+    /// on top of the night's, such as the log, aren't in the path, so they leave the zip alone.
+    var path: [Night] = [] {
+        didSet {
+            for night in oldValue where !path.contains(night) { try? FileManager.default.removeItem(at: night.exportURL) }
+        }
+    }
     var mode = Recorder.Mode.standard
     var message: String?
     /// Used for every night, so nights are compared on the same terms.

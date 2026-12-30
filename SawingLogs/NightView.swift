@@ -56,6 +56,8 @@ struct NightView: View {
         .sheet(isPresented: $reviewing) {
             if let report { ReviewView(model: model, report: report, review: $review) }
         }
+        // A zip is a snapshot of the night, so new results make it stale.
+        .onChange(of: model.revision) { export = nil }
         .onDisappear { model.stopPlayback() }
     }
 
@@ -145,9 +147,10 @@ struct NightView: View {
     }
 
     private func prepareExport() {
+        let revision = model.revision
         Task {
             do {
-                export = try await Task.detached {
+                let zip = try await Task.detached {
                     var output: Result<URL, Error> = .failure(CocoaError(.fileWriteUnknown))
                     var coordination: NSError?
                     // Reading a folder "for uploading" hands back a temporary zip of it.
@@ -162,6 +165,9 @@ struct NightView: View {
                     if let coordination { throw coordination }
                     return try output.get()
                 }.value
+                // The night may have been closed, or have changed, while the zip was being made.
+                if model.path.contains(night), revision == model.revision { export = zip }
+                else { try? FileManager.default.removeItem(at: zip) }
             } catch { model.message = error.localizedDescription }
         }
     }
