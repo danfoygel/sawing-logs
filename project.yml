@@ -1,0 +1,67 @@
+name: SawingLogs
+
+options:
+  deploymentTarget:
+    iOS: "27.2"
+  createIntermediateGroups: true
+
+# Signing details live in Local.xcconfig, which is never committed.
+configFiles:
+  Debug: Config.xcconfig
+  Release: Config.xcconfig
+
+settings:
+  base:
+    SWIFT_VERSION: "6.0"
+    CODE_SIGN_STYLE: Automatic
+    MARKETING_VERSION: "0.1.0"
+    CURRENT_PROJECT_VERSION: "1"
+    TARGETED_DEVICE_FAMILY: "1"
+
+targets:
+  SawingLogs:
+    type: application
+    platform: iOS
+    sources: [SawingLogs]
+    info:
+      path: SawingLogs/Info.plist
+      properties:
+        CFBundleDisplayName: Sawing Logs
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        UILaunchScreen: {}
+        UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait]
+        UIBackgroundModes: [audio]
+        UIFileSharingEnabled: true
+        LSSupportsOpeningDocumentsInPlace: true
+        NSHealthShareUsageDescription: Shows the oxygen and heart rate readings ViHealth saved next to your snoring. Your data stays on this iPhone.
+        NSMicrophoneUsageDescription: Records sound overnight to find snoring. Recordings stay on this iPhone unless you copy them.
+    entitlements:
+      path: SawingLogs/SawingLogs.entitlements
+      properties:
+        com.apple.developer.healthkit: true
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: $(BUNDLE_PREFIX).sawinglogs
+
+  SawingLogsTests:
+    type: bundle.unit-test
+    platform: iOS
+    sources: [SawingLogsTests]
+    dependencies:
+      - target: SawingLogs
+    settings:
+      base:
+        GENERATE_INFOPLIST_FILE: YES
+        PRODUCT_BUNDLE_IDENTIFIER: $(BUNDLE_PREFIX).sawinglogs.tests
+
+schemes:
+  SawingLogs:
+    build:
+      targets:
+        SawingLogs: all
+    run:
+      config: Debug
+    test:
+      config: Debug
+      targets: [SawingLogsTests]

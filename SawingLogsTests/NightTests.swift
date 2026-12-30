@@ -1,0 +1,189 @@
+import AVFAudio
+import Foundation
+import Testing
+@testable import SawingLogs
+
+private let base = Date(timeIntervalSince1970: 1_800_000_000)
+private func at(_ s: Double) -> Date { base.addingTimeInterval(s) }
+
+struct DetectorTests {
+    private func slots(_ scores: [Double], from start: Double = 0) -> [Slot] {
+        scores.enumerated().map { Slot(start: at(start + Double($0.offset) * 1.5), snoring: $0.element, level: -30) }
+    }
+
+    @Test func emptyNightHasNoEpisodes() { #expect(Detector().episodes(in: []).isEmpty) }
+
+    @Test func usesALowerThresholdToStop() {
+        let found = Detector().episodes(in: slots([0.4, 0.6, 0.4, 0.35, 0.1]))
+        #expect(found.count == 1)
+        #expect(found.first?.start == at(1.5))
+        #expect(found.first?.snoringSeconds == 4.5)
+    }
+
+    @Test func mergesShortPausesButNotLongOnes() {
+        #expect(Detector().episodes(in: slots([0.9, 0, 0, 0, 0.9])).count == 1)
+        #expect(Detector().episodes(in: slots([0.9] + Array(repeating: 0, count: 8) + [0.9])).count == 2)
+    }
+
+    @Test func mergedPausesDontCountAsSnoring() {
+        #expect(Detector().episodes(in: slots([0.9, 0, 0, 0.9])).first?.snoringSeconds == 3)
+    }
+
+    @Test func neverMergesAcrossMissingAudio() {
+        #expect(Detector().episodes(in: slots([0.9]) + slots([0.9], from: 6)).count == 2)
+    }
+}
+
+struct CoverageTests {
+    private func event(_ s: Double, _ kind: NightEvent.Kind, _ text: String = "") -> NightEvent { NightEvent(date: at(s), kind: kind, text: text) }
+    private func chunk(_ s: Double, _ length: Double) -> Chunk { Chunk(file: "\(s)", start: at(s), seconds: length) }
+
+    @Test func fullNightPasses() throws {
+        let c = try #require(Coverage(events: [event(0, .start), event(100, .keep), event(1300, .stop)], chunks: [chunk(100, 600.05), chunk(700, 600.05)]))
+        #expect(c.passes && c.gaps.isEmpty)
+        #expect(c.expected == 1200)
+    }
+
+    @Test func explainsAGapFromTheLog() throws {
+        let events = [event(0, .keep), event(300, .problem, "Interrupted."), event(1000, .stop)]
+        let c = try #require(Coverage(events: events, chunks: [chunk(0, 300), chunk(400, 600)]))
+        #expect(c.gaps == [Gap(start: at(300), end: at(400), reason: "Interrupted.")])
+        #expect(abs(c.fraction - 0.9) < 0.001)
+        #expect(!c.passes)
+    }
+
+    @Test func anUnexplainedGapFails() throws {
+        let c = try #require(Coverage(events: [event(0, .keep), event(10_000, .stop)], chunks: [chunk(0, 5000), chunk(5010, 4990)]))
+        #expect(c.fraction > 0.95 && !c.passes)
+        #expect(c.gaps.first?.reason == nil)
+    }
+
+    @Test func missingAudioAtTheEndIsAGap() throws {
+        let c = try #require(Coverage(events: [event(0, .keep), event(1000, .stop)], chunks: [chunk(0, 400)]))
+        #expect(c.longestGap == 600)
+    }
+
+    @Test func aKilledAppNeverPasses() throws {
+        let c = try #require(Coverage(events: [event(0, .keep)], chunks: [chunk(0, 600)]))
+        #expect(!c.stoppedNormally && !c.passes)
+    }
+
+    @Test func clockChangeDoesNotMakeAGap() throws {
+        // 1 November 2026, 01:59:50 PDT, ten seconds before the clocks go back.
+        let start = Date(timeIntervalSince1970: 1_793_523_590)
+        let chunks = [Chunk(file: "a", start: start, seconds: 600), Chunk(file: "b", start: start.addingTimeInterval(600), seconds: 600)]
+        let c = try #require(Coverage(events: [NightEvent(date: start, kind: .keep, text: ""), NightEvent(date: start.addingTimeInterval(1200), kind: .stop, text: "")], chunks: chunks))
+        #expect(c.passes && c.expected == 1200)
+    }
+}
+
+struct ReviewTests {
+    @Test func weightsGroupsByHowCommonTheyAre() {
+        // 100 detected, 900 not. All detections right; 1 in 10 of the rest is a missed snore.
+        let windows = (0..<1000).map { (start: at(Double($0)), confidence: $0 < 100 ? 0.9 : 0.1) }
+        var review = Review(windows: windows, threshold: 0.5, detected: 50, others: 100)
+        #expect(review.items.count == 150)
+        var others = 0
+        for i in review.items.indices {
+            if review.items[i].wasDetected { review.items[i].answer = .snore }
+            else { others += 1; review.items[i].answer = others <= 10 ? .snore : .notSnore }
+        }
+        let score = review.score(threshold: 0.5)
+        #expect(abs((score.correct ?? 0) - 1) < 0.001)
+        #expect(abs((score.caught ?? 0) - 100.0 / 190) < 0.001)
+    }
+
+    @Test func nothingToMeasureIsNotZero() {
+        let score = Review(windows: [], threshold: 0.5).score(threshold: 0.5)
+        #expect(score.caught == nil && score.correct == nil)
+    }
+}
+
+struct ThinningTests {
+    @Test func keepsTheLowestRealReadingAndGaps() {
+        var readings = (0..<5000).map { Reading(date: at(Double($0) * 4), value: 95) }
+        readings[2345] = Reading(date: readings[2345].date, value: 81)
+        readings.removeSubrange(3000..<3100)
+        let result = Thinning.thin(readings, in: at(0)...at(20_000), buckets: 200, breakAfter: 30)
+        #expect(result.thinned && result.points.count <= 402)
+        #expect(result.points.contains { $0.value == 81 && $0.date == at(2345 * 4) })
+        #expect(result.points.last?.segment == 1)
+    }
+}
+
+/// Uses real files, written the way the recorder writes them.
+struct AudioTests {
+    /// Quiet noise, with a tone 60 ms long at each of the given times.
+    private func night(chunkSeconds: [Double], tonesAt tones: [Double]) throws -> (Night, [Chunk]) {
+        let night = Night(folder: FileManager.default.temporaryDirectory.appending(path: UUID().uuidString, directoryHint: .isDirectory))
+        try FileManager.default.createDirectory(at: night.folder, withIntermediateDirectories: true)
+        var offset = 0.0
+        for (n, seconds) in chunkSeconds.enumerated() {
+            let name = "part-\(n).aac"
+            let file = try AVAudioFile(forWriting: night.folder.appending(path: name), settings: [
+                AVFormatIDKey: kAudioFormatMPEG4AAC, AVSampleRateKey: 48_000.0, AVNumberOfChannelsKey: 1, AVEncoderBitRateKey: 32_000,
+            ], commonFormat: .pcmFormatFloat32, interleaved: false)
+            let buffer = try #require(AVAudioPCMBuffer(pcmFormat: file.processingFormat, frameCapacity: AVAudioFrameCount(seconds * 48_000)))
+            buffer.frameLength = buffer.frameCapacity
+            let samples = try #require(buffer.floatChannelData)[0]
+            for i in 0..<Int(buffer.frameLength) {
+                let t = offset + Double(i) / 48_000
+                let loud = tones.contains { t >= $0 && t < $0 + 0.06 }
+                samples[i] = loud ? 0.7 * sinf(Float(i) * 0.13) : Float.random(in: -0.002...0.002)
+            }
+            try file.write(from: buffer)
+            file.close()
+            try JSONLines.append(Chunk(file: name, start: at(offset)), to: night.chunksURL)
+            offset += seconds
+        }
+        return (night, night.chunks())
+    }
+
+    private func firstLoud(in url: URL) throws -> (time: Double?, length: Double) {
+        let file = try AVAudioFile(forReading: url)
+        let buffer = try #require(AVAudioPCMBuffer(pcmFormat: file.processingFormat, frameCapacity: AVAudioFrameCount(file.length)))
+        try file.read(into: buffer)
+        let samples = try #require(buffer.floatChannelData)[0]
+        let index = (0..<Int(buffer.frameLength)).first { abs(samples[$0]) > 0.2 }
+        return (index.map { Double($0) / 48_000 }, Double(file.length) / 48_000)
+    }
+
+    @Test func clipPlaysTheRightMoment() throws {
+        let (night, chunks) = try night(chunkSeconds: [30, 30], tonesAt: [47])
+        defer { try? night.delete() }
+        let clip = try firstLoud(in: Clip.make(from: night, chunks: chunks, around: at(47), before: 3, after: 3))
+        #expect(abs((clip.time ?? 0) - 3) < 0.1)
+        #expect(abs(clip.length - 6) < 0.1)
+    }
+
+    @Test func clipCrossesAChunkBoundary() throws {
+        let (night, chunks) = try night(chunkSeconds: [20, 20], tonesAt: [21])
+        defer { try? night.delete() }
+        let clip = try firstLoud(in: Clip.make(from: night, chunks: chunks, around: at(19), before: 2, after: 4))
+        #expect(abs((clip.time ?? 0) - 4) < 0.15)
+    }
+
+    @Test func aMissingMomentIsAnError() throws {
+        let (night, chunks) = try night(chunkSeconds: [5], tonesAt: [])
+        defer { try? night.delete() }
+        #expect(throws: (any Error).self) { try Clip.make(from: night, chunks: chunks, around: at(60), before: 1, after: 1) }
+    }
+
+    @Test func windowsCoverChunkBoundariesOnceEach() throws {
+        let (night, _) = try night(chunkSeconds: [15, 15], tonesAt: [])
+        defer { try? night.delete() }
+        try Analyzer.analyze(night) { _ in }
+        let slots = NightReport.load(night).slots
+        let steps = zip(slots.dropFirst(), slots).map { $0.start.timeIntervalSince($1.start) }
+        #expect(slots.count >= 18)
+        #expect(steps.allSatisfy { abs($0 - 1.5) < 0.1 })
+    }
+
+    @Test func levelMatchesTheSignal() throws {
+        let (night, chunks) = try night(chunkSeconds: [12], tonesAt: stride(from: 0, to: 12, by: 0.06).map { $0 })
+        defer { try? night.delete() }
+        let windows = try Analyzer.windows(in: night.url(of: chunks[0]))
+        // A sine peaking at 0.7 has an RMS level of about -6 dBFS.
+        #expect(windows.dropLast().allSatisfy { abs($0.level + 6.1) < 1 })
+    }
+}

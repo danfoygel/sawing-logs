@@ -1,0 +1,77 @@
+import Foundation
+
+/// The classifier's raw answer for one 3-second window. Never changed after it is saved.
+struct Window: Codable, Hashable, Sendable {
+    struct Label: Codable, Hashable, Sendable {
+        let name: String
+        let confidence: Double
+    }
+    /// Seconds from the start of the chunk to the start of the window.
+    let offset: Double
+    let snoring: Double
+    let others: [Label]
+    /// RMS level of the middle half of the window, in dB relative to full scale. Uncalibrated.
+    let level: Double
+
+    static let length = 3.0
+    static let step = 1.5
+}
+
+/// A window placed on the night's timeline. Windows overlap by half, so each speaks for its middle half.
+struct Slot: Hashable, Sendable {
+    let start: Date
+    let snoring: Double
+    let level: Double
+    var end: Date { start.addingTimeInterval(Window.step) }
+}
+
+struct Episode: Hashable, Identifiable, Sendable {
+    var start: Date
+    var end: Date
+    /// Time actually detected as snoring, without the short pauses that were merged.
+    var snoringSeconds: TimeInterval
+    var peakConfidence: Double
+    var loudest: Double
+    var id: Date { start }
+}
+
+/// Turns raw windows into snoring episodes. Pure, so thresholds can change without recording again.
+struct Detector: Equatable, Sendable {
+    var startThreshold = 0.5
+    /// Lower than the start threshold, so an episode doesn't flicker on and off.
+    var stopThreshold: Double { startThreshold * 0.6 }
+    /// Pauses up to this long, such as breathing in, stay inside one episode.
+    var mergeGap: TimeInterval = 10
+
+    func episodes(in slots: [Slot]) -> [Episode] {
+        var output: [Episode] = []
+        var active = false
+        var previousEnd: Date?
+        // Never join episodes across missing audio.
+        var mayMerge = false
+
+        for slot in slots.sorted(by: { $0.start < $1.start }) {
+            if let previousEnd, slot.start.timeIntervalSince(previousEnd) > Coverage.smallestGap {
+                active = false
+                mayMerge = false
+            }
+            previousEnd = slot.end
+            guard slot.snoring >= (active ? stopThreshold : startThreshold) else {
+                active = false
+                continue
+            }
+            if let last = output.last, active || (mayMerge && slot.start.timeIntervalSince(last.end) <= mergeGap) {
+                output[output.count - 1].end = slot.end
+                output[output.count - 1].snoringSeconds += Window.step
+                output[output.count - 1].peakConfidence = max(last.peakConfidence, slot.snoring)
+                output[output.count - 1].loudest = max(last.loudest, slot.level)
+            } else {
+                output.append(Episode(start: slot.start, end: slot.end, snoringSeconds: Window.step,
+                                      peakConfidence: slot.snoring, loudest: slot.level))
+            }
+            active = true
+            mayMerge = true
+        }
+        return output
+    }
+}

@@ -1,0 +1,5 @@
+// Defaults for anyone building this. To run on a device, create Local.xcconfig with your own values:
+//   BUNDLE_PREFIX = com.yourname
+//   DEVELOPMENT_TEAM = YOURTEAMID
+BUNDLE_PREFIX = com.example
+#include? "Local.xcconfig"

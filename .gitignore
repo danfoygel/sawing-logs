@@ -1,0 +1,24 @@
+.DS_Store
+build/
+build-device/
+*.xcodeproj/
+xcuserdata/
+
+# Personal: signing details and private planning notes
+Local.xcconfig
+*.mobileprovision
+PLAN.md
+HANDOFF*.md
+.claude/
+
+# Never commit recordings, night logs, results or health data
+*.aac
+*.caf
+*.m4a
+*.wav
+*.zip
+*.jsonl
+*.windows.json
+review.json
+Nights/
+Runs/
