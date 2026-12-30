@@ -187,3 +187,20 @@ struct AudioTests {
         #expect(windows.dropLast().allSatisfy { abs($0.level + 6.1) < 1 })
     }
 }
+
+struct BackupTests {
+    @Test func excludesTheFoldersThatExistAndCreatesNone() throws {
+        let storage = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString, directoryHint: .isDirectory)
+        defer { try? FileManager.default.removeItem(at: storage) }
+        let names = ["Nights", "Runs", "Missing"]
+        let folders = names.map { storage.appending(path: $0, directoryHint: .isDirectory) }
+        for folder in folders.prefix(2) { try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true) }
+
+        Night.excludeRecordingsFromBackup(in: [folders[2], folders[0], folders[1]])
+
+        for folder in folders.prefix(2) {
+            #expect(try folder.resourceValues(forKeys: [.isExcludedFromBackupKey]).isExcludedFromBackup == true)
+        }
+        #expect(!FileManager.default.fileExists(atPath: folders[2].path))
+    }
+}
