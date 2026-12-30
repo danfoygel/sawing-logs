@@ -27,9 +27,15 @@ struct Night: Identifiable, Hashable, Sendable {
     var chunksURL: URL { folder.appending(path: "chunks.jsonl") }
     var reviewURL: URL { folder.appending(path: "review.json") }
 
-    static let root = URL.documentsDirectory.appending(path: "Nights", directoryHint: .isDirectory)
+    private static var storage: URL {
+        #if DEBUG
+        if SampleNight.screen != nil { return SampleNight.storage }
+        #endif
+        return .documentsDirectory
+    }
+    static let root = storage.appending(path: "Nights", directoryHint: .isDirectory)
     /// Where the first test build kept its recordings.
-    static let oldTests = URL.documentsDirectory.appending(path: "Runs", directoryHint: .isDirectory)
+    static let oldTests = storage.appending(path: "Runs", directoryHint: .isDirectory)
 
     static func all() -> [Night] {
         ((try? FileManager.default.contentsOfDirectory(at: root, includingPropertiesForKeys: nil)) ?? [])
