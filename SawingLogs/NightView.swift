@@ -10,7 +10,6 @@ struct NightView: View {
     @State private var reviewing = false
     @State private var confirmingDelete = false
     @State private var export: URL?
-    @State private var isOnScreen = false
     @Environment(\.dismiss) private var dismiss
 
     var body: some View {
@@ -59,14 +58,7 @@ struct NightView: View {
         }
         // A zip is a snapshot of the night, so new results make it stale.
         .onChange(of: model.revision) { export = nil }
-        .onAppear { isOnScreen = true }
-        .onDisappear {
-            isOnScreen = false
-            model.stopPlayback()
-            // The zip is a second copy of the night's audio, so it goes with the screen.
-            try? FileManager.default.removeItem(at: night.exportURL)
-            export = nil
-        }
+        .onDisappear { model.stopPlayback() }
     }
 
     private func summary(_ report: NightReport, _ episodes: [Episode]) -> some View {
@@ -173,8 +165,8 @@ struct NightView: View {
                     if let coordination { throw coordination }
                     return try output.get()
                 }.value
-                // The screen may have gone, or the night changed, while the zip was being made.
-                if isOnScreen, revision == model.revision { export = zip }
+                // The night may have been closed, or have changed, while the zip was being made.
+                if model.path.contains(night), revision == model.revision { export = zip }
                 else { try? FileManager.default.removeItem(at: zip) }
             } catch { model.message = error.localizedDescription }
         }

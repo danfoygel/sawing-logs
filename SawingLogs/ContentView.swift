@@ -5,7 +5,7 @@ struct ContentView: View {
     @State private var confirmingOldTests = false
 
     var body: some View {
-        NavigationStack {
+        NavigationStack(path: $model.path) {
             List {
                 if model.isRunning { recording } else { ready }
             }
