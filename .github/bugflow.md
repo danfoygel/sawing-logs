@@ -6,10 +6,11 @@ below goes into one of its prompts, read from main; `.github/bugflow.json` has t
 
 ## About
 
-Sawing Logs is Dan's personal iPhone app (SwiftUI, Swift 6, no third-party code). It records the night, finds snoring
-with Apple's sound classifier after Stop, and shows it beside SpO2 and heart rate read from Apple Health. This code
-repo is public. Reports are issues in the private danfoygel/sawing-logs-bugs, filed by hand, plus the weekly audit's
-here, labeled `audit`. The fixer writes the PRs; Dan, or the risk check, merges them.
+Sawing Logs is Dan's personal iPhone app (SwiftUI, Swift 6, no third-party code but BugFiler, in Debug builds only). It
+records the night, finds snoring with Apple's sound classifier after Stop, and shows it beside SpO2 and heart rate read
+from Apple Health. This code repo is public. Reports are issues in the private danfoygel/sawing-logs-bugs, filed from
+Debug builds' bug button or by hand, plus the weekly audit's here, labeled `audit`. The fixer writes the PRs; Dan, or
+the risk check, merges them.
 
 ## Triage
 
@@ -31,12 +32,13 @@ here, labeled `audit`. The fixer writes the PRs; Dan, or the risk check, merges 
 - Not a medical device: show what was recorded, and never diagnose, score or label an event as a condition.
 - Never alter readings: no smoothing, averaging or gap filling. A thinned chart keeps the lows and highs and says so.
 - Missing audio must show as a gap, never as a quiet night.
-- Local only: no network code, analytics or cloud sync, no writing to Health, and recordings stay out of backups.
+- Local only: no network code (except BugFiler's bug reports, in Debug builds only), analytics or cloud sync, no writing
+  to Health, and recordings stay out of backups.
 - Nights already on a phone must still open: `events.jsonl`, `chunks.jsonl`, `*.windows.json` and `review.json` must
   decode what older builds wrote.
 - `Recorder`'s mutable state belongs to its `queue`. Files must stay writable while the phone is locked, and readable
   if the app is killed (AAC in ADTS, one JSON object a line).
-- `SampleNight.swift` and whatever uses it stay inside `#if DEBUG`.
+- `SampleNight.swift`, `BugFilerUI` and whatever uses them stay inside `#if DEBUG`. A new screen gets `.reportsBugs()`.
 - `SawingLogs.xcodeproj` is generated, and `Info.plist` and the entitlements are written by XcodeGen: change
   `project.yml`.
 - Detection, coverage and thinning logic gets a test that fails without the fix. A change to what README says updates it.
