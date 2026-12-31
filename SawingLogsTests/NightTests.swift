@@ -128,6 +128,17 @@ struct RhythmTests {
         #expect(Rhythm.interval(in: (0..<300).map { -60 + Double($0) / 10 }, perSecond: 5) == nil)
     }
 
+    @Test(arguments: [1.6, 2.0, 2.5]) func neverShowsAMultipleOfAFasterBeat(interval: Double) {
+        let snores = stride(from: 0, to: 60, by: interval)
+        let levels = (0..<300).map { i in snores.contains { (0..<0.8).contains(Double(i) / 5 - $0) } ? -30.0 : -60 }
+        #expect(Rhythm.interval(in: levels, perSecond: 5) == nil)
+    }
+
+    @Test(arguments: [3.0, 3.6, 4.4, 5.0, 6.0]) func findsEveryIntervalInRange(interval: Double) throws {
+        let found = try #require(Rhythm.interval(in: levels(snoresAt: Array(stride(from: 0, to: 60, by: interval)), seconds: 60), perSecond: 5))
+        #expect(abs(found - interval) < 0.21)
+    }
+
     @Test func needsAboutThreeBreaths() {
         let snores = (0..<14).map { Double($0) * 4 }
         #expect(Rhythm.interval(in: levels(snoresAt: snores, seconds: 14), perSecond: 5) == nil)

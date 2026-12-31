@@ -61,7 +61,7 @@ Sensitive areas: `.github/`; and in `project.yml`, permissions, entitlements, ba
   say in the PR what wasn't tested and what to check on the iPhone.
 - Screenshots: `-sampleScreen` opens a screen with made-up nights (`SawingLogs/SampleNight.swift`, Debug only): `home`,
   `recording`, `night` (summary and first charts), `timeline` (all four charts), `nightEnd` (the last sections),
-  `episodes`, `log` or `review`. No permission prompts. The app writes `tmp/sample-ready` once the screen is up. After `verify`:
+  `episodes`, `episodesEnd` (its last rows and the note), `log` or `review`. No permission prompts. The app writes `tmp/sample-ready` once the screen is up. After `verify`:
 
   ```bash
   SIM="bugflow-Sawing Logs"; ID=com.example.sawinglogs; SCREEN=night

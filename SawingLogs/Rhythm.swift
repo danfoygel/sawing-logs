@@ -10,7 +10,7 @@ enum Rhythm {
     /// How closely the sound must match itself one beat later, where 1 is exactly.
     static let threshold = 0.5
 
-    /// The seconds between beats, or nil if there's no steady one. `levels` are in decibels.
+    /// The seconds between beats, or nil if there's no steady one in that range. `levels` are in decibels.
     static func interval(in levels: [Double], perSecond rate: Double) -> TimeInterval? {
         guard Double(levels.count) >= shortest * rate else { return nil }
         // Smoothed, so the rasp inside one snore matters less than the snores themselves.
@@ -35,7 +35,13 @@ enum Rhythm {
         guard let best = (1..<matches.count - 1).max(by: { matches[$0] < matches[$1] }), matches[best] >= threshold,
               // A slow drift matches best at one end of the range, without a peak.
               matches[best] >= matches[best - 1], matches[best] >= matches[best + 1] else { return nil }
-        return Double(first - 1 + best) / rate
+        let lag = first - 1 + best
+        // A faster beat also matches at two or three times its interval, which would be the wrong number to show.
+        for parts in 2...3 {
+            let shorter = Int((Double(lag) / Double(parts)).rounded())
+            if (max(1, shorter - 1)...shorter + 1).contains(where: { match($0) >= threshold }) { return nil }
+        }
+        return Double(lag) / rate
     }
 }
 
