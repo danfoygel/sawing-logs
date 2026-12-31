@@ -102,8 +102,8 @@ struct WaveformConfidenceTests {
         let slots = [Slot(start: at(97), snoring: 0.2, level: -30), Slot(start: at(100), snoring: 0.9, level: -30),
                      Slot(start: at(162.5), snoring: 0.4, level: -30), Slot(start: at(500), snoring: 0.7, level: -30)]
         // It starts at 97 s, with 5 columns a second.
-        let found = Waveform.confidences(in: slots, episodeStart: at(100))
-        #expect(found.count == Waveform.columnCount)
+        let found = Waveform.confidences(in: slots, around: at(100))
+        #expect(found.count == Waveform.Span.episode.columnCount)
         #expect(found[0] == 0.2 && found[6] == 0.2)
         #expect(found[9] == nil)
         #expect(found[15] == 0.9 && found[21] == 0.9 && found[24] == nil)
@@ -168,6 +168,21 @@ struct ReviewTests {
         let score = review.score(threshold: 0.5)
         #expect(abs((score.correct ?? 0) - 1) < 0.001)
         #expect(abs((score.caught ?? 0) - 100.0 / 190) < 0.001)
+    }
+
+    @Test func answersCanBeChangedAndCleared() {
+        let review = Review(windows: (0..<3).map { (start: at(Double($0)), confidence: 0.9) }, threshold: 0.5)
+        let marked = review.picking(.snore, at: 1)
+        #expect(marked.items[1].answer == .snore && marked.checked == 1 && marked.next == 0)
+        #expect(marked.picking(.notSnore, at: 1).items[1].answer == .notSnore)
+        #expect(marked.picking(.snore, at: 1).checked == 0)
+    }
+
+    @Test func answersFromOlderBuildsStillOpen() throws {
+        let saved = #"{"items":[{"start":0,"confidence":0.9,"wasDetected":true,"answer":"unsure"},{"start":3,"confidence":0.1,"wasDetected":false}],"detectedTotal":1,"otherTotal":1}"#
+        let review = try JSONDecoder().decode(Review.self, from: Data(saved.utf8))
+        #expect(review.items[0].answer == .unsure && review.checked == 1 && review.next == 1)
+        #expect(review.score(threshold: 0.5).answered == 0)
     }
 
     @Test func nothingToMeasureIsNotZero() {
@@ -243,17 +258,39 @@ struct AudioTests {
     @Test func waveformPutsSoundAtTheRightTime() throws {
         let (night, chunks) = try night(chunkSeconds: [30, 60], tonesAt: [47])
         defer { try? night.delete() }
-        let columns = try Waveform.load(from: night, chunks: chunks, episodeStart: at(20)).columns
+        let columns = try Waveform.load(from: night, chunks: chunks, around: at(20)).columns
         // It starts at 17 s, with 5 columns a second.
         let loudest = try #require(columns.indices.max { (columns[$0]?.peak ?? 0) < (columns[$1]?.peak ?? 0) })
         #expect(abs(loudest - 150) <= 1)
         #expect(columns.allSatisfy { $0 != nil })
     }
 
+    @Test func clipWaveformCoversItsThreeSeconds() throws {
+        let (night, chunks) = try night(chunkSeconds: [30], tonesAt: [11])
+        defer { try? night.delete() }
+        // The clip from 10 s to 13 s, with 50 columns a second.
+        let columns = try Waveform.load(from: night, chunks: chunks, around: at(11.5), span: .clip).columns
+        #expect(columns.count == 150 && columns.allSatisfy { $0 != nil })
+        let loudest = try #require(columns.indices.max { (columns[$0]?.peak ?? 0) < (columns[$1]?.peak ?? 0) })
+        // The tone lasts 3 columns, and encoding can shift it a little.
+        #expect((47...56).contains(loudest))
+    }
+
+    @Test func clipWaveformsNeverCarryConfidence() async throws {
+        let (night, _) = try night(chunkSeconds: [15], tonesAt: [])
+        defer { try? night.delete() }
+        try Analyzer.analyze(night) { _ in }
+        let report = NightReport.load(night)
+        let blind = await WaveformLoader(span: .clip, showsConfidence: false).waveform(at: at(6), in: report)
+        let colored = await WaveformLoader(span: .clip, showsConfidence: true).waveform(at: at(6), in: report)
+        #expect(blind?.confidences.allSatisfy { $0 == nil } == true)
+        #expect(colored?.confidences.contains { $0 != nil } == true)
+    }
+
     @Test func waveformShowsMissingAudioAsMissing() throws {
         let (night, chunks) = try night(chunkSeconds: [20], tonesAt: [])
         defer { try? night.delete() }
-        let columns = try Waveform.load(from: night, chunks: chunks, episodeStart: at(1)).columns
+        let columns = try Waveform.load(from: night, chunks: chunks, around: at(1)).columns
         // The recording starts 2 s into the waveform and ends 22 s into it.
         #expect(columns[..<9].allSatisfy { $0 == nil })
         #expect(columns[11..<109].allSatisfy { $0 != nil })

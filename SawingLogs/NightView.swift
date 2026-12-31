@@ -7,7 +7,6 @@ struct NightView: View {
     @State private var ring = RingData()
     @State private var ringMessage: String?
     @State private var review: Review?
-    @State private var reviewing = false
     @State private var confirmingDelete = false
     @State private var export: URL?
     /// Goes up when hiding episodes changes the night's folder.
@@ -60,9 +59,6 @@ struct NightView: View {
             report = loaded
             if review == nil, let data = try? Data(contentsOf: night.reviewURL) { review = try? JSONDecoder().decode(Review.self, from: data) }
             await loadRing(loaded)
-        }
-        .sheet(isPresented: $reviewing) {
-            if let report { ReviewView(model: model, report: report, review: $review) }
         }
         // A zip is a snapshot of the night, so new results or hidden episodes make it stale.
         .onChange(of: [model.revision, hiddenRevision]) { export = nil }
@@ -135,16 +131,14 @@ struct NightView: View {
                 let score = review.score(threshold: model.detector.startThreshold)
                 LabeledContent("Snores caught", value: score.caught?.percent ?? "No snores marked yet")
                 LabeledContent("Detections correct", value: score.correct?.percent ?? "No detections checked yet")
-                LabeledContent("Clips checked", value: "\(review.items.count { $0.answer != nil }) of \(review.items.count)")
-                if review.next != nil { Button("Continue") { reviewing = true } }
-            } else {
-                Button("Check by ear") {
-                    review = Review(windows: report.slots.map { ($0.start.addingTimeInterval(-Window.step / 2), $0.snoring) }, threshold: model.detector.startThreshold)
-                    reviewing = true
-                }
+            }
+            NavigationLink {
+                ReviewView(model: model, report: report, review: $review)
+            } label: {
+                LabeledContent("Check by ear", value: review.map { "\($0.checked) of \($0.items.count)" } ?? "")
             }
         } header: { Text("Accuracy") } footer: {
-            Text("Plays up to 150 three-second clips without saying what the app decided. The results are estimates. Aim for 80% on both.")
+            Text("Lists up to 150 three-second clips to mark, without saying what the app decided. The results are estimates. Aim for 80% on both.")
         }
     }
 
@@ -208,50 +202,5 @@ struct LogView: View {
         }
         .navigationTitle("Log")
         .reportsBugs()
-    }
-}
-
-struct ReviewView: View {
-    let model: AppModel
-    let report: NightReport
-    @Binding var review: Review?
-    @Environment(\.dismiss) private var dismiss
-
-    var body: some View {
-        NavigationStack {
-            VStack(spacing: 24) {
-                if let review, let index = review.next {
-                    Text("Clip \(index + 1) of \(review.items.count)").font(.headline)
-                    Text("Is there snoring in this clip?")
-                    Button("Play again", systemImage: "play.fill") { play() }
-                    HStack {
-                        Button("Snore") { answer(.snore) }.buttonStyle(.borderedProminent)
-                        Button("Not a snore") { answer(.notSnore) }.buttonStyle(.borderedProminent)
-                    }
-                    Button("Can't tell") { answer(.unsure) }
-                } else {
-                    Text("All clips checked")
-                }
-            }
-            .controlSize(.large)
-            .padding()
-            .toolbar { Button("Done") { dismiss() } }
-            .reportsBugs()
-            .onAppear(perform: play)
-            .onDisappear { model.stopPlayback() }
-        }
-    }
-
-    private func play() {
-        guard let review, let index = review.next else { return }
-        model.play(report, around: review.items[index].start.addingTimeInterval(Window.length / 2), before: Window.length / 2, after: Window.length / 2)
-    }
-
-    private func answer(_ answer: Review.Answer) {
-        guard let index = review?.next else { return }
-        review?.items[index].answer = answer
-        do { try JSONEncoder().encode(review).write(to: report.night.reviewURL, options: .atomic) }
-        catch { model.message = error.localizedDescription }
-        play()
     }
 }

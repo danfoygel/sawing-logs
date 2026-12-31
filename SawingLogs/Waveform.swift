@@ -2,23 +2,36 @@ import Accelerate
 import AVFAudio
 import Foundation
 
-/// The shape of the sound at the start of an episode. Every waveform covers the same length of time, so they compare.
+/// The shape of a stretch of sound. Every waveform on a screen covers the same length of time, so they compare.
 struct Waveform: Equatable, Sendable {
     struct Column: Equatable, Sendable {
         let peak: Float
         let rms: Float
     }
 
+    /// How much sound a waveform covers around its anchor, and in how many columns.
+    struct Span: Equatable, Sendable {
+        let before: TimeInterval
+        let length: TimeInterval
+        let columnCount: Int
+
+        /// The start of an episode, with a little sound before it.
+        static let episode = Span(before: 3, length: 66, columnCount: 330)
+        /// One classifier window, around its middle.
+        static let clip = Span(before: Window.length / 2, length: Window.length, columnCount: 150)
+    }
+
     /// Nil where nothing was recorded, which must never look like quiet.
     let columns: [Column?]
     /// The classifier's snoring confidence at each column. Nil where it has no answer.
-    var confidences: [Double?] = Array(repeating: nil, count: columnCount)
+    var confidences: [Double?]
 
-    /// Sound shown and played before the episode.
-    static let before: TimeInterval = 3
-    static let length: TimeInterval = 66
-    static let columnCount = 330
-    static let empty = Waveform(columns: Array(repeating: nil, count: columnCount))
+    init(columns: [Column?], confidences: [Double?]? = nil) {
+        self.columns = columns
+        self.confidences = confidences ?? Array(repeating: nil, count: columns.count)
+    }
+
+    static func empty(_ span: Span) -> Waveform { Waveform(columns: Array(repeating: nil, count: span.columnCount)) }
 
     /// The quietest level drawn, in dBFS. A fixed scale, so quiet episodes look quiet.
     static let floor: Float = -66
@@ -30,9 +43,10 @@ struct Waveform: Equatable, Sendable {
     }
 
     /// Each window's raw confidence, over the part of the night it speaks for.
-    static func confidences(in slots: [Slot], episodeStart: Date) -> [Double?] {
+    static func confidences(in slots: [Slot], around anchor: Date, span: Span = .episode) -> [Double?] {
+        let length = span.length, columnCount = span.columnCount
         var output = [Double?](repeating: nil, count: columnCount)
-        let start = episodeStart.addingTimeInterval(-before), perColumn = length / Double(columnCount)
+        let start = anchor.addingTimeInterval(-span.before), perColumn = length / Double(columnCount)
         for slot in slots where slot.end > start && slot.start < start.addingTimeInterval(length) {
             let first = Int((slot.start.timeIntervalSince(start) / perColumn).rounded())
             let last = Int((slot.end.timeIntervalSince(start) / perColumn).rounded())
@@ -41,10 +55,11 @@ struct Waveform: Equatable, Sendable {
         return output
     }
 
-    static func load(from night: Night, chunks: [Chunk], episodeStart: Date) throws -> Waveform {
-        let piece = try Clip.read(from: night, chunks: chunks, around: episodeStart, before: before, after: length - before)
+    static func load(from night: Night, chunks: [Chunk], around anchor: Date, span: Span = .episode) throws -> Waveform {
+        let before = span.before, length = span.length, columnCount = span.columnCount
+        let piece = try Clip.read(from: night, chunks: chunks, around: anchor, before: before, after: length - before)
         var peaks = [Float](repeating: 0, count: columnCount), sums = peaks, counts = [Int](repeating: 0, count: columnCount)
-        var time = piece.start.timeIntervalSince(episodeStart) + before
+        var time = piece.start.timeIntervalSince(anchor) + before
         for buffer in piece.buffers {
             guard let samples = buffer.floatChannelData?[0] else { continue }
             let rate = buffer.format.sampleRate, frames = Int(buffer.frameLength)
@@ -73,14 +88,21 @@ struct Waveform: Equatable, Sendable {
 
 /// Reads one waveform at a time, off the main thread, and skips rows that have already scrolled away.
 actor WaveformLoader {
+    private let span: Waveform.Span
+    private let showsConfidence: Bool
     private var loaded: [Date: Waveform] = [:]
 
-    func waveform(at start: Date, in report: NightReport) -> Waveform? {
-        if let waveform = loaded[start] { return waveform }
+    init(span: Waveform.Span, showsConfidence: Bool) {
+        self.span = span
+        self.showsConfidence = showsConfidence
+    }
+
+    func waveform(at anchor: Date, in report: NightReport) -> Waveform? {
+        if let waveform = loaded[anchor] { return waveform }
         guard !Task.isCancelled else { return nil }
-        var waveform = (try? Waveform.load(from: report.night, chunks: report.chunks, episodeStart: start)) ?? .empty
-        waveform.confidences = Waveform.confidences(in: report.slots, episodeStart: start)
-        loaded[start] = waveform
+        var waveform = (try? Waveform.load(from: report.night, chunks: report.chunks, around: anchor, span: span)) ?? .empty(span)
+        if showsConfidence { waveform.confidences = Waveform.confidences(in: report.slots, around: anchor, span: span) }
+        loaded[anchor] = waveform
         return waveform
     }
 }
