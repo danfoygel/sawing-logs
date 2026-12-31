@@ -147,7 +147,7 @@ struct SampleView: View {
                     }
                 case .episodes: NavigationStack { EpisodesView(model: model, report: report, episodes: model.detector.episodes(in: report.slots), showOnTimeline: { _ in }, hiddenChanged: {}) }
                 case .log: NavigationStack { LogView(events: report.events) }
-                case .review: ReviewView(model: model, report: report, review: $review)
+                case .review: NavigationStack { ReviewView(model: model, report: report, review: $review) }
                 }
             } else {
                 ProgressView()
@@ -160,7 +160,10 @@ struct SampleView: View {
             // These show the night outside ContentView, and it has to count as open to be shared.
             if screen == .night || screen == .nightEnd { model.path = [loaded.night] }
             if screen == .review {
-                review = Review(windows: loaded.slots.map { ($0.start.addingTimeInterval(-Window.step / 2), $0.snoring) }, threshold: 0.5)
+                var sample = Review(loaded, threshold: 0.5)
+                // One of each answer, after a clip that's still to check, so the list opens at the top.
+                for (index, answer) in [Review.Answer.snore, .notSnore, .unsure].enumerated() { sample.items[index + 1].answer = answer }
+                review = sample
             }
             report = loaded
             // The screens load their own copy of the night and draw the charts after they appear.

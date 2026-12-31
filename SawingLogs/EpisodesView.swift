@@ -12,7 +12,7 @@ struct EpisodesView: View {
     @State private var hidden = HiddenEpisodes()
     @State private var selecting = false
     @State private var selection: Set<Episode.ID> = []
-    @State private var loader = WaveformLoader()
+    @State private var loader = WaveformLoader(span: .episode, showsConfidence: true)
     @AppStorage("episodeSortKey") private var sortKey = EpisodeSort.Key.time
     @AppStorage("episodeSortAscending") private var sortAscending = false
     @Environment(\.dismiss) private var dismiss
@@ -129,6 +129,7 @@ private struct EpisodeRow: View {
     let hide: () -> Void
     @State private var waveform: Waveform?
 
+    private static let span = Waveform.Span.episode
     private var length: TimeInterval { episode.end.timeIntervalSince(episode.start) }
     private var isPlaying: Bool { model.playing?.anchor == episode.start }
     private var time: String { episode.start.formatted(date: .omitted, time: .shortened) }
@@ -137,8 +138,8 @@ private struct EpisodeRow: View {
     var body: some View {
         VStack(spacing: 0) {
             header
-            WaveformView(waveform: waveform, episodeLength: length)
-                .overlay { if isPlaying { playhead } }
+            WaveformView(waveform: waveform, unfaded: Self.span.before / Self.span.length...(Self.span.before + length) / Self.span.length)
+                .overlay { if isPlaying { Playhead(model: model, anchor: episode.start, span: Self.span) } }
                 .frame(height: 96)
                 .accessibilityHidden(true)
         }
@@ -153,7 +154,7 @@ private struct EpisodeRow: View {
             Text(time).font(.body.weight(.medium)).monospacedDigit().fixedSize().padding(.leading, 10)
             Button(isPlaying ? "Stop" : "Play", systemImage: isPlaying ? "stop.fill" : "play.fill") {
                 if isPlaying { model.stopPlayback() }
-                else { model.play(report, around: episode.start, before: Waveform.before, after: min(60, length) + 3) }
+                else { model.play(report, around: episode.start, before: Self.span.before, after: min(60, length) + 3) }
             }
             .buttonStyle(IconButtonStyle())
             .accessibilityLabel("\(isPlaying ? "Stop" : "Play") episode at \(time)")
@@ -188,34 +189,42 @@ private struct EpisodeRow: View {
         .background(Color(.secondarySystemBackground))
         .dynamicTypeSize(...DynamicTypeSize.xLarge)
     }
+}
 
-    private var playhead: some View {
+/// A line that moves across a waveform as it plays.
+struct Playhead: View {
+    let model: AppModel
+    let anchor: Date
+    let span: Waveform.Span
+
+    var body: some View {
         // The app has a TimelineView of its own.
         SwiftUI.TimelineView(.animation) { tick in
-            Playhead(model: model, episodeStart: episode.start, tick: tick.date)
+            PlayheadLine(model: model, anchor: anchor, span: span, tick: tick.date)
         }
     }
 }
 
-private struct Playhead: View {
+private struct PlayheadLine: View {
     let model: AppModel
-    let episodeStart: Date
+    let anchor: Date
+    let span: Waveform.Span
     /// Not read, but it changes on every tick, so `playbackTime`, which isn't observed, is read again.
     let tick: Date
 
     var body: some View {
         GeometryReader { area in
             if let playing = model.playing {
-                let time = playing.start.timeIntervalSince(episodeStart) + Waveform.before + model.playbackTime
+                let time = playing.start.timeIntervalSince(anchor) + span.before + model.playbackTime
                 Rectangle().fill(.primary).frame(width: 2)
-                    .offset(x: area.size.width * min(1, time / Waveform.length) - 1)
+                    .offset(x: area.size.width * min(1, time / span.length) - 1)
             }
         }
     }
 }
 
 /// The whole square can be tapped, not just the icon.
-private struct IconButtonStyle: ButtonStyle {
+struct IconButtonStyle: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
             .frame(width: 44, height: 48).contentShape(.rect)
@@ -237,9 +246,10 @@ private struct MapPin: Shape {
 }
 
 /// Peaks behind, average level in front, mirrored around the middle.
-private struct WaveformView: View {
+struct WaveformView: View {
     let waveform: Waveform?
-    let episodeLength: TimeInterval
+    /// The part drawn at full strength, as fractions of the width. It may run past the end.
+    var unfaded: ClosedRange<Double> = 0...1
 
     var body: some View {
         Canvas { context, size in
@@ -249,8 +259,7 @@ private struct WaveformView: View {
             }
             guard let columns = waveform?.columns else { return }
             let width = size.width / Double(columns.count), middle = size.height / 2
-            let start = size.width * Waveform.before / Waveform.length
-            let episode = CGRect(x: start, y: 0, width: size.width * episodeLength / Waveform.length, height: size.height)
+            let strong = CGRect(x: size.width * unfaded.lowerBound, y: 0, width: size.width * (unfaded.upperBound - unfaded.lowerBound), height: size.height)
 
             var missing = Path()
             // Neighbors of one color are drawn together, so there are no seams between them.
@@ -272,8 +281,8 @@ private struct WaveformView: View {
                 // Sound the classifier hasn't answered for must not look like "no snoring".
                 let color = confidence.map(Color.confidence) ?? .gray
                 var inside = context, outside = context
-                inside.clip(to: Path(episode))
-                outside.clip(to: Path(episode), options: .inverse)
+                inside.clip(to: Path(strong))
+                outside.clip(to: Path(strong), options: .inverse)
                 outside.opacity = 0.45
                 for part in [inside, outside] {
                     part.fill(peaks, with: .color(color.opacity(0.35)))
