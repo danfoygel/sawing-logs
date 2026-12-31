@@ -76,6 +76,43 @@ struct Detector: Equatable, Sendable {
     }
 }
 
+/// The order of the Episodes list.
+struct EpisodeSort: Equatable, Sendable {
+    enum Key: String, CaseIterable, Sendable {
+        case time, duration, confidence
+
+        var title: String {
+            switch self {
+            case .time: "Time"
+            case .duration: "Duration"
+            case .confidence: "Confidence"
+            }
+        }
+    }
+
+    var key = Key.time
+    /// Every key starts descending: the latest, longest or most confident first.
+    var ascending = false
+
+    func picking(_ new: Key) -> EpisodeSort { EpisodeSort(key: new, ascending: new == key && !ascending) }
+
+    /// Episodes that are equal by the key go latest first.
+    func sorted(_ episodes: [Episode]) -> [Episode] {
+        func value(_ episode: Episode) -> Double {
+            switch key {
+            case .time: episode.start.timeIntervalSinceReferenceDate
+            case .duration: episode.end.timeIntervalSince(episode.start)
+            case .confidence: episode.peakConfidence
+            }
+        }
+        return episodes.sorted {
+            let a = value($0), b = value($1)
+            if a != b { return ascending ? a < b : a > b }
+            return $0.start > $1.start
+        }
+    }
+}
+
 /// Episodes taken off the Episodes list. Kept as times, because a new threshold moves where episodes start and end.
 struct HiddenEpisodes: Codable, Equatable, Sendable {
     private(set) var ranges: [DateInterval] = []

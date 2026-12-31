@@ -34,6 +34,32 @@ struct DetectorTests {
     }
 }
 
+struct EpisodeSortTests {
+    private func episode(_ start: Double, length: Double, confidence: Double) -> Episode {
+        Episode(start: at(start), end: at(start + length), snoringSeconds: length, peakConfidence: confidence, loudest: -30)
+    }
+
+    @Test func sortsByEachKeyBothWaysWithTiesLatestFirst() {
+        let episodes = [episode(0, length: 30, confidence: 0.9), episode(100, length: 60, confidence: 0.6),
+                        episode(200, length: 30, confidence: 0.7)]
+        func starts(_ key: EpisodeSort.Key, ascending: Bool) -> [Date] {
+            EpisodeSort(key: key, ascending: ascending).sorted(episodes).map(\.start)
+        }
+        #expect(EpisodeSort().sorted(episodes).map(\.start) == [at(200), at(100), at(0)])
+        #expect(starts(.time, ascending: true) == [at(0), at(100), at(200)])
+        #expect(starts(.duration, ascending: false) == [at(100), at(200), at(0)])
+        #expect(starts(.duration, ascending: true) == [at(200), at(0), at(100)])
+        #expect(starts(.confidence, ascending: false) == [at(0), at(200), at(100)])
+        #expect(starts(.confidence, ascending: true) == [at(100), at(200), at(0)])
+    }
+
+    @Test func pickingTheCurrentKeyFlipsItAndAnotherStartsDescending() {
+        let flipped = EpisodeSort().picking(.time)
+        #expect(flipped == EpisodeSort(key: .time, ascending: true))
+        #expect(flipped.picking(.duration) == EpisodeSort(key: .duration, ascending: false))
+    }
+}
+
 struct HiddenEpisodesTests {
     private func episode(_ start: Double, _ end: Double) -> Episode {
         Episode(start: at(start), end: at(end), snoringSeconds: end - start, peakConfidence: 0.9, loudest: -30)
