@@ -93,7 +93,7 @@ struct EpisodesView: View {
                 Button("Show \(hiddenCount) hidden") { save(HiddenEpisodes()) }
             }
             if !episodes.isEmpty {
-                Text("Each waveform shows 66 seconds from just before an episode starts, on a decibel scale. Its color is how confident the app was, moment by moment, that it heard snoring, or plain gray where it didn't check. Sound outside the episode is faded, and shaded parts weren't recorded. Play stops after the first minute. The bar on the left shows the episode's highest confidence. Hiding an episode only takes it off this list: the recording and the totals stay the same.")
+                Text("Each waveform shows 66 seconds from just before an episode starts, on a decibel scale. Its color is how confident the app was, moment by moment, that it heard snoring, or plain gray where it didn't check. Sound outside the episode is faded, and shaded parts weren't recorded. Play stops after the first minute. The bar on the left shows the episode's highest confidence. A metronome marks a steady rhythm in the part shown, and the seconds between snores. It doesn't change what counts as snoring, and quiet breathing can have the same rhythm. Hiding an episode only takes it off this list: the recording and the totals stay the same.")
                     .font(.footnote).foregroundStyle(.secondary)
             }
         }
@@ -128,6 +128,8 @@ private struct EpisodeRow: View {
     let showOnTimeline: () -> Void
     let hide: () -> Void
     @State private var waveform: Waveform?
+    /// Seconds between snores, when the part of the episode that's drawn has a steady rhythm.
+    @State private var rhythm: TimeInterval?
 
     private static let span = Waveform.Span.episode
     private var length: TimeInterval { episode.end.timeIntervalSince(episode.start) }
@@ -145,7 +147,10 @@ private struct EpisodeRow: View {
         }
         .contentShape(.rect)
         .gesture(TapGesture().onEnded(toggle), isEnabled: isSelected != nil)
-        .task { if waveform == nil { waveform = await loader.waveform(at: episode.start, in: report) } }
+        .task {
+            if waveform == nil { waveform = await loader.waveform(at: episode.start, in: report) }
+            rhythm = waveform?.rhythm(from: Self.span.before, to: Self.span.before + length, span: Self.span)
+        }
     }
 
     private var header: some View {
@@ -160,7 +165,14 @@ private struct EpisodeRow: View {
             .accessibilityLabel("\(isPlaying ? "Stop" : "Play") episode at \(time)")
             .disabled(isSelected != nil && !isPlaying)
             VStack(alignment: .leading) {
-                Text(length.clock).monospacedDigit()
+                HStack(spacing: 6) {
+                    Text(length.clock).monospacedDigit()
+                    if let rhythm {
+                        let seconds = rhythm.formatted(.number.precision(.fractionLength(1)))
+                        Label("\(seconds) s", systemImage: "metronome").labelStyle(.titleAndIcon).imageScale(.small)
+                            .accessibilityLabel("Steady rhythm, every \(seconds) seconds")
+                    }
+                }
                 Text("\(level), \(episode.peakConfidence.percent)")
                     .accessibilityLabel("Loudest \(level), up to \(episode.peakConfidence.percent) confident")
             }

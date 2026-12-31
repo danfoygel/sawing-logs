@@ -10,7 +10,7 @@ import SwiftUI
 /// `tmp/sample-ready` appears in the app's data container.
 enum SampleNight {
     enum Screen: String {
-        case home, recording, night, timeline, nightEnd, episodes, log, review
+        case home, recording, night, timeline, nightEnd, episodes, episodesEnd, log, review
     }
 
     static let screen = UserDefaults.standard.string(forKey: "sampleScreen").flatMap(Screen.init)
@@ -145,7 +145,7 @@ struct SampleView: View {
                                      ring: SampleNight.ring(in: DateInterval(start: report.range.lowerBound, end: report.range.upperBound)),
                                      position: $position)
                     }
-                case .episodes: NavigationStack { EpisodesView(model: model, report: report, episodes: model.detector.episodes(in: report.slots), showOnTimeline: { _ in }, hiddenChanged: {}) }
+                case .episodes, .episodesEnd: NavigationStack { EpisodesView(model: model, report: report, episodes: model.detector.episodes(in: report.slots), showOnTimeline: { _ in }, hiddenChanged: {}) }
                 case .log: NavigationStack { LogView(events: report.events) }
                 case .review: NavigationStack { ReviewView(model: model, report: report, review: $review) }
                 }
@@ -168,7 +168,7 @@ struct SampleView: View {
             report = loaded
             // The screens load their own copy of the night and draw the charts after they appear.
             try? await Task.sleep(for: .seconds(3))
-            if screen == .nightEnd {
+            if screen == .nightEnd || screen == .episodesEnd {
                 // Rows get their real heights only as they appear, so the first scroll can fall short.
                 for _ in 0..<3 {
                     scrollToEnd()
@@ -179,13 +179,18 @@ struct SampleView: View {
         }
     }
 
-    /// A `List` ignores `defaultScrollAnchor`, so this scrolls the collection view behind it.
+    /// A `List` ignores `defaultScrollAnchor`, so this scrolls the view behind it.
     private func scrollToEnd() {
-        func find(in view: UIView) -> UICollectionView? {
-            view as? UICollectionView ?? view.subviews.lazy.compactMap(find).first
+        func find(in view: UIView) -> UIScrollView? {
+            view as? UIScrollView ?? view.subviews.lazy.compactMap(find).first
         }
         let windows = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.flatMap(\.windows)
-        guard let list = windows.lazy.compactMap(find).first, list.numberOfSections > 0 else { return }
+        guard let found = windows.lazy.compactMap(find).first else { return }
+        guard let list = found as? UICollectionView else {
+            found.contentOffset.y = max(0, found.contentSize.height + found.adjustedContentInset.bottom - found.bounds.height)
+            return
+        }
+        guard list.numberOfSections > 0 else { return }
         let section = list.numberOfSections - 1
         list.scrollToItem(at: IndexPath(item: list.numberOfItems(inSection: section) - 1, section: section), at: .bottom, animated: false)
     }
