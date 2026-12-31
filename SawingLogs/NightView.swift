@@ -10,9 +10,16 @@ struct NightView: View {
     @State private var reviewing = false
     @State private var confirmingDelete = false
     @State private var export: URL?
+    /// Goes up when hiding episodes changes the night's folder.
+    @State private var hiddenRevision = 0
+    @State private var position = TimelinePosition()
     @Environment(\.dismiss) private var dismiss
 
     var body: some View {
+        ScrollViewReader { scroll in list(scroll) }
+    }
+
+    private func list(_ scroll: ScrollViewProxy) -> some View {
         List {
             if let report {
                 if let fraction = model.analyzing[night.id] {
@@ -23,11 +30,12 @@ struct NightView: View {
                 let episodes = model.detector.episodes(in: report.slots)
                 summary(report, episodes)
                 Section("Timeline") {
-                    TimelineView(model: model, report: report, episodes: episodes, ring: ring)
+                    TimelineView(model: model, report: report, episodes: episodes, ring: ring, position: $position)
+                        .id("timeline")
                     if let ringMessage { Text(ringMessage).font(.footnote).foregroundStyle(.secondary) }
                 }
                 if report.isAnalyzed, !report.slots.isEmpty {
-                    detection(report, episodes)
+                    detection(report, episodes, scroll)
                     accuracy(report)
                 }
                 gaps(report)
@@ -56,8 +64,8 @@ struct NightView: View {
         .sheet(isPresented: $reviewing) {
             if let report { ReviewView(model: model, report: report, review: $review) }
         }
-        // A zip is a snapshot of the night, so new results make it stale.
-        .onChange(of: model.revision) { export = nil }
+        // A zip is a snapshot of the night, so new results or hidden episodes make it stale.
+        .onChange(of: [model.revision, hiddenRevision]) { export = nil }
         .onDisappear { model.stopPlayback() }
     }
 
@@ -92,13 +100,18 @@ struct NightView: View {
         }
     }
 
-    private func detection(_ report: NightReport, _ episodes: [Episode]) -> some View {
+    private func detection(_ report: NightReport, _ episodes: [Episode], _ scroll: ScrollViewProxy) -> some View {
         Section {
             VStack(alignment: .leading) {
                 Text("Confidence needed: \(model.detector.startThreshold.percent)")
                 Slider(value: $model.detector.startThreshold, in: 0.05...0.95, step: 0.05) { Text("Confidence needed") }
             }
-            NavigationLink("Episodes (\(episodes.count))") { EpisodesView(model: model, report: report, episodes: episodes) }
+            NavigationLink("Episodes (\(episodes.count))") {
+                EpisodesView(model: model, report: report, episodes: episodes, showOnTimeline: { episode in
+                    position.show(episode, in: report.range)
+                    scroll.scrollTo("timeline", anchor: .top)
+                }, hiddenChanged: { hiddenRevision += 1 })
+            }
         } header: { Text("Detection") } footer: {
             Text("Lower finds more snoring but makes more mistakes. This applies to every night and never changes the recordings.")
         }
@@ -147,7 +160,7 @@ struct NightView: View {
     }
 
     private func prepareExport() {
-        let revision = model.revision
+        let revision = [model.revision, hiddenRevision]
         Task {
             do {
                 let zip = try await Task.detached {
@@ -166,7 +179,7 @@ struct NightView: View {
                     return try output.get()
                 }.value
                 // The night may have been closed, or have changed, while the zip was being made.
-                if model.path.contains(night), revision == model.revision { export = zip }
+                if model.path.contains(night), revision == [model.revision, hiddenRevision] { export = zip }
                 else { try? FileManager.default.removeItem(at: zip) }
             } catch { model.message = error.localizedDescription }
         }
@@ -183,29 +196,6 @@ struct LogView: View {
         }
         .navigationTitle("Log")
         .reportsBugs()
-    }
-}
-
-struct EpisodesView: View {
-    let model: AppModel
-    let report: NightReport
-    let episodes: [Episode]
-    var body: some View {
-        List(episodes) { episode in
-            Button {
-                model.play(report, around: episode.start, before: 3, after: min(60, episode.end.timeIntervalSince(episode.start)) + 3)
-            } label: {
-                VStack(alignment: .leading) {
-                    Text("\(episode.start.formatted(date: .omitted, time: .standard)), \(episode.end.timeIntervalSince(episode.start).clock)")
-                    Text("Up to \(episode.peakConfidence.percent) confident, \(episode.loudest.formatted(.number.precision(.fractionLength(0)))) dBFS")
-                        .font(.footnote).foregroundStyle(.secondary)
-                }
-            }
-        }
-        .navigationTitle("Episodes")
-        .reportsBugs()
-        .toolbar { if model.isPlaying { Button("Stop", systemImage: "stop.fill") { model.stopPlayback() } } }
-        .onDisappear { model.stopPlayback() }
     }
 }
 

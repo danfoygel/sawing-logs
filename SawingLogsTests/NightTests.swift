@@ -34,6 +34,57 @@ struct DetectorTests {
     }
 }
 
+struct HiddenEpisodesTests {
+    private func episode(_ start: Double, _ end: Double) -> Episode {
+        Episode(start: at(start), end: at(end), snoringSeconds: end - start, peakConfidence: 0.9, loudest: -30)
+    }
+
+    @Test func staysHiddenWhenTheThresholdMovesItsEdges() {
+        var hidden = HiddenEpisodes()
+        hidden.add([episode(100, 200)])
+        #expect(hidden.contains(episode(100, 200)))
+        #expect(hidden.contains(episode(90, 210)))
+        #expect(hidden.contains(episode(120, 130)))
+    }
+
+    @Test func leavesOtherAndMuchLongerEpisodesAlone() {
+        var hidden = HiddenEpisodes()
+        hidden.add([episode(100, 200)])
+        #expect(!hidden.contains(episode(200, 260)))
+        #expect(!hidden.contains(episode(100, 400)))
+    }
+}
+
+struct TimelinePositionTests {
+    private func episode(_ start: Double, _ end: Double) -> Episode {
+        Episode(start: at(start), end: at(end), snoringSeconds: end - start, peakConfidence: 0.9, loudest: -30)
+    }
+
+    @Test func showsAnEpisodeWithoutLeavingTheNight() {
+        var position = TimelinePosition()
+        position.show(episode(5000, 5100), in: at(0)...at(10_000))
+        #expect(position.zoom == at(4750)...at(5350) && position.selection == at(5000))
+        position.show(episode(10, 40), in: at(0)...at(10_000))
+        #expect(position.zoom == at(0)...at(600))
+        position.show(episode(10, 40), in: at(0)...at(300))
+        #expect(position.zoom == at(0)...at(300))
+    }
+}
+
+struct WaveformConfidenceTests {
+    @Test func eachWindowColorsItsOwnTime() {
+        let slots = [Slot(start: at(97), snoring: 0.2, level: -30), Slot(start: at(100), snoring: 0.9, level: -30),
+                     Slot(start: at(162.5), snoring: 0.4, level: -30), Slot(start: at(500), snoring: 0.7, level: -30)]
+        // It starts at 97 s, with 5 columns a second.
+        let found = Waveform.confidences(in: slots, episodeStart: at(100))
+        #expect(found.count == Waveform.columnCount)
+        #expect(found[0] == 0.2 && found[6] == 0.2)
+        #expect(found[9] == nil)
+        #expect(found[15] == 0.9 && found[21] == 0.9 && found[24] == nil)
+        #expect(found[329] == 0.4 && !found.contains(0.7))
+    }
+}
+
 struct CoverageTests {
     private func event(_ s: Double, _ kind: NightEvent.Kind, _ text: String = "") -> NightEvent { NightEvent(date: at(s), kind: kind, text: text) }
     private func chunk(_ s: Double, _ length: Double) -> Chunk { Chunk(file: "\(s)", start: at(s), seconds: length) }
@@ -161,6 +212,26 @@ struct AudioTests {
         defer { try? night.delete() }
         let clip = try firstLoud(in: Clip.make(from: night, chunks: chunks, around: at(19), before: 2, after: 4))
         #expect(abs((clip.time ?? 0) - 4) < 0.15)
+    }
+
+    @Test func waveformPutsSoundAtTheRightTime() throws {
+        let (night, chunks) = try night(chunkSeconds: [30, 60], tonesAt: [47])
+        defer { try? night.delete() }
+        let columns = try Waveform.load(from: night, chunks: chunks, episodeStart: at(20)).columns
+        // It starts at 17 s, with 5 columns a second.
+        let loudest = try #require(columns.indices.max { (columns[$0]?.peak ?? 0) < (columns[$1]?.peak ?? 0) })
+        #expect(abs(loudest - 150) <= 1)
+        #expect(columns.allSatisfy { $0 != nil })
+    }
+
+    @Test func waveformShowsMissingAudioAsMissing() throws {
+        let (night, chunks) = try night(chunkSeconds: [20], tonesAt: [])
+        defer { try? night.delete() }
+        let columns = try Waveform.load(from: night, chunks: chunks, episodeStart: at(1)).columns
+        // The recording starts 2 s into the waveform and ends 22 s into it.
+        #expect(columns[..<9].allSatisfy { $0 == nil })
+        #expect(columns[11..<109].allSatisfy { $0 != nil })
+        #expect(columns[112...].allSatisfy { $0 == nil })
     }
 
     @Test func aMissingMomentIsAnError() throws {

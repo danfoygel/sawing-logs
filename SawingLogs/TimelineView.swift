@@ -1,14 +1,33 @@
 import Charts
 import SwiftUI
 
+/// The part of the night the timeline shows, and the moment picked on it.
+struct TimelinePosition {
+    var zoom: ClosedRange<Date>?
+    var selection: Date?
+
+    mutating func show(from start: Date, span: TimeInterval, in range: ClosedRange<Date>) {
+        let span = min(span, range.upperBound.timeIntervalSince(range.lowerBound))
+        let start = max(range.lowerBound, min(start, range.upperBound.addingTimeInterval(-span)))
+        zoom = start...start.addingTimeInterval(span)
+    }
+
+    /// Picks the start of an episode, with the time around it: 10 minutes, or more for a long one.
+    mutating func show(_ episode: Episode, in range: ClosedRange<Date>) {
+        let length = episode.end.timeIntervalSince(episode.start), span = max(600, length * 1.5)
+        selection = episode.start
+        show(from: episode.start.addingTimeInterval((length - span) / 2), span: span, in: range)
+    }
+}
+
 /// Snoring, loudness, SpO2 and heart rate on one shared time axis.
 struct TimelineView: View {
     let model: AppModel
     let report: NightReport
     let episodes: [Episode]
     let ring: RingData
-    @State private var zoom: ClosedRange<Date>?
-    @State private var selection: Date?
+    /// Kept by the screen around it, so other screens can point at a time.
+    @Binding var position: TimelinePosition
     @State private var plots = Plots()
 
     private struct Plots {
@@ -24,6 +43,8 @@ struct TimelineView: View {
         let slots: Int, spo2: Int, heartRate: Int
     }
 
+    private var zoom: ClosedRange<Date>? { position.zoom }
+    private var selection: Date? { position.selection }
     private var domain: ClosedRange<Date> { zoom ?? report.range }
     private var span: TimeInterval { domain.upperBound.timeIntervalSince(domain.lowerBound) }
 
@@ -39,7 +60,7 @@ struct TimelineView: View {
                 Button("Later", systemImage: "chevron.right") { shift(0.5) }.disabled(zoom == nil)
                 Spacer()
                 Button("Zoom in", systemImage: "plus.magnifyingglass") { zoomIn() }.disabled(span < 60)
-                Button("Whole night", systemImage: "arrow.left.and.right") { zoom = nil }.disabled(zoom == nil)
+                Button("Whole night", systemImage: "arrow.left.and.right") { position.zoom = nil }.disabled(zoom == nil)
             }
             .labelStyle(.iconOnly).buttonStyle(.bordered)
 
@@ -117,7 +138,7 @@ struct TimelineView: View {
                 }
             } }
             .chartXAxis { AxisMarks(values: .automatic(desiredCount: 4)) { AxisGridLine(); AxisValueLabel(format: span < 300 ? .dateTime.hour().minute().second() : .dateTime.hour().minute()) } }
-            .chartXSelection(value: Binding(get: { selection }, set: { if let new = $0 { selection = min(max(new, domain.lowerBound), domain.upperBound) } }))
+            .chartXSelection(value: Binding(get: { selection }, set: { if let new = $0 { position.selection = min(max(new, domain.lowerBound), domain.upperBound) } }))
             .frame(height: 90)
         }
     }
@@ -129,9 +150,5 @@ struct TimelineView: View {
 
     private func shift(_ fraction: Double) { show(from: domain.lowerBound.addingTimeInterval(span * fraction), span: span) }
 
-    private func show(from start: Date, span: TimeInterval) {
-        let latest = report.range.upperBound.addingTimeInterval(-span)
-        let start = max(report.range.lowerBound, min(start, latest))
-        zoom = start...start.addingTimeInterval(span)
-    }
+    private func show(from start: Date, span: TimeInterval) { position.show(from: start, span: span, in: report.range) }
 }

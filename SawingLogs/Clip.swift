@@ -5,17 +5,25 @@ import Foundation
 enum Clip {
     struct Missing: LocalizedError { var errorDescription: String? { "Nothing was recorded at that time." } }
 
-    /// The result covers only audio unbroken around `anchor`, so a gap is never hidden inside a clip.
+    /// Unbroken audio, and when it starts: later than asked for if there's a gap before it.
+    struct Piece {
+        let start: Date
+        let buffers: [AVAudioPCMBuffer]
+    }
+
     static func make(from night: Night, chunks: [Chunk], around anchor: Date, before: TimeInterval, after: TimeInterval) throws -> URL {
+        try write(read(from: night, chunks: chunks, around: anchor, before: before, after: after))
+    }
+
+    /// The result covers only audio unbroken around `anchor`, so a gap is never hidden inside a clip.
+    static func read(from night: Night, chunks: [Chunk], around anchor: Date, before: TimeInterval, after: TimeInterval) throws -> Piece {
         guard let middle = chunks.lastIndex(where: { $0.start <= anchor && anchor < $0.end }) else { throw Missing() }
         var range = middle...middle
         while range.lowerBound > 0, joined(chunks[range.lowerBound - 1], chunks[range.lowerBound]) { range = (range.lowerBound - 1)...range.upperBound }
         while range.upperBound < chunks.count - 1, joined(chunks[range.upperBound], chunks[range.upperBound + 1]) { range = range.lowerBound...(range.upperBound + 1) }
 
         let from = anchor.addingTimeInterval(-before), to = anchor.addingTimeInterval(after)
-        let url = Night.clipURL
-        try? FileManager.default.removeItem(at: url)
-        var output: AVAudioFile?
+        var start: Date?, buffers: [AVAudioPCMBuffer] = []
         for (index, chunk) in chunks.enumerated() where range.contains(index) && chunk.end > from && chunk.start < to {
             let file = try AVAudioFile(forReading: night.url(of: chunk))
             let format = file.processingFormat
@@ -26,15 +34,22 @@ enum Clip {
             guard last > first, let buffer = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: AVAudioFrameCount(last - first)) else { continue }
             file.framePosition = first
             try file.read(into: buffer, frameCount: buffer.frameCapacity)
-            if output == nil {
-                output = try AVAudioFile(forWriting: url, settings: [
-                    AVFormatIDKey: kAudioFormatLinearPCM, AVSampleRateKey: format.sampleRate,
-                    AVNumberOfChannelsKey: 1, AVLinearPCMBitDepthKey: 16,
-                ], commonFormat: .pcmFormatFloat32, interleaved: false)
-            }
-            if output?.processingFormat.sampleRate == format.sampleRate { try output?.write(from: buffer) }
+            if start == nil { start = chunk.start.addingTimeInterval(Double(first) / format.sampleRate) }
+            if buffers.first.map({ $0.format.sampleRate == format.sampleRate }) ?? true { buffers.append(buffer) }
         }
-        guard let output else { throw Missing() }
+        guard let start else { throw Missing() }
+        return Piece(start: start, buffers: buffers)
+    }
+
+    static func write(_ piece: Piece) throws -> URL {
+        guard let format = piece.buffers.first?.format else { throw Missing() }
+        let url = Night.clipURL
+        try? FileManager.default.removeItem(at: url)
+        let output = try AVAudioFile(forWriting: url, settings: [
+            AVFormatIDKey: kAudioFormatLinearPCM, AVSampleRateKey: format.sampleRate,
+            AVNumberOfChannelsKey: 1, AVLinearPCMBitDepthKey: 16,
+        ], commonFormat: .pcmFormatFloat32, interleaved: false)
+        for buffer in piece.buffers { try output.write(from: buffer) }
         output.close()
         return url
     }
