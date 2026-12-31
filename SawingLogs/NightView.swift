@@ -10,6 +10,8 @@ struct NightView: View {
     @State private var reviewing = false
     @State private var confirmingDelete = false
     @State private var export: URL?
+    /// Goes up when hiding episodes changes the night's folder.
+    @State private var hiddenRevision = 0
     @State private var position = TimelinePosition()
     @Environment(\.dismiss) private var dismiss
 
@@ -62,8 +64,8 @@ struct NightView: View {
         .sheet(isPresented: $reviewing) {
             if let report { ReviewView(model: model, report: report, review: $review) }
         }
-        // A zip is a snapshot of the night, so new results make it stale.
-        .onChange(of: model.revision) { export = nil }
+        // A zip is a snapshot of the night, so new results or hidden episodes make it stale.
+        .onChange(of: [model.revision, hiddenRevision]) { export = nil }
         .onDisappear { model.stopPlayback() }
     }
 
@@ -105,10 +107,10 @@ struct NightView: View {
                 Slider(value: $model.detector.startThreshold, in: 0.05...0.95, step: 0.05) { Text("Confidence needed") }
             }
             NavigationLink("Episodes (\(episodes.count))") {
-                EpisodesView(model: model, report: report, episodes: episodes) { episode in
+                EpisodesView(model: model, report: report, episodes: episodes, showOnTimeline: { episode in
                     position.show(episode, in: report.range)
                     scroll.scrollTo("timeline", anchor: .top)
-                }
+                }, hiddenChanged: { hiddenRevision += 1 })
             }
         } header: { Text("Detection") } footer: {
             Text("Lower finds more snoring but makes more mistakes. This applies to every night and never changes the recordings.")
@@ -158,7 +160,7 @@ struct NightView: View {
     }
 
     private func prepareExport() {
-        let revision = model.revision
+        let revision = [model.revision, hiddenRevision]
         Task {
             do {
                 let zip = try await Task.detached {
@@ -177,7 +179,7 @@ struct NightView: View {
                     return try output.get()
                 }.value
                 // The night may have been closed, or have changed, while the zip was being made.
-                if model.path.contains(night), revision == model.revision { export = zip }
+                if model.path.contains(night), revision == [model.revision, hiddenRevision] { export = zip }
                 else { try? FileManager.default.removeItem(at: zip) }
             } catch { model.message = error.localizedDescription }
         }

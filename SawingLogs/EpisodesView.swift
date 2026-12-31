@@ -7,6 +7,8 @@ struct EpisodesView: View {
     let episodes: [Episode]
     /// Points the timeline at an episode. This screen then closes, to show it.
     let showOnTimeline: (Episode) -> Void
+    /// Called when a change to the hidden episodes has been saved in the night's folder.
+    let hiddenChanged: () -> Void
     @State private var hidden = HiddenEpisodes()
     @State private var selecting = false
     @State private var selection: Set<Episode.ID> = []
@@ -65,7 +67,7 @@ struct EpisodesView: View {
                 Button("Show \(hiddenCount) hidden") { save(HiddenEpisodes()) }
             }
             if !episodes.isEmpty {
-                Text("Each waveform shows 66 seconds from just before an episode starts, on a decibel scale. Its color is how confident the app was, moment by moment, that it heard snoring. Sound outside the episode is faded, and shaded parts weren't recorded. Play stops after the first minute. The bar on the left shows the episode's highest confidence. Hiding an episode only takes it off this list: the recording and the totals stay the same.")
+                Text("Each waveform shows 66 seconds from just before an episode starts, on a decibel scale. Its color is how confident the app was, moment by moment, that it heard snoring, or plain gray where it didn't check. Sound outside the episode is faded, and shaded parts weren't recorded. Play stops after the first minute. The bar on the left shows the episode's highest confidence. Hiding an episode only takes it off this list: the recording and the totals stay the same.")
                     .font(.footnote).foregroundStyle(.secondary)
             }
         }
@@ -83,6 +85,7 @@ struct EpisodesView: View {
     private func save(_ new: HiddenEpisodes) {
         do {
             try new.save(report.night)
+            hiddenChanged()
             withAnimation { hidden = new }
         } catch { model.message = error.localizedDescription }
     }
@@ -229,7 +232,8 @@ private struct WaveformView: View {
                     }
                     index += 1
                 }
-                let color = Color.confidence(confidence ?? 0)
+                // Sound the classifier hasn't answered for must not look like "no snoring".
+                let color = confidence.map(Color.confidence) ?? .gray
                 var inside = context, outside = context
                 inside.clip(to: Path(episode))
                 outside.clip(to: Path(episode), options: .inverse)
