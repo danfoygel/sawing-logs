@@ -105,10 +105,12 @@ struct NightView: View {
             NavigationLink {
                 EpisodesView(model: model, report: report, episodes: episodes)
             } label: {
-                if let coverage = report.coverage {
-                    LabeledContent("Snoring", value: snoringTotal(episodes, in: coverage))
-                } else {
+                VStack(alignment: .leading) {
                     Text("Episodes")
+                    if let coverage = report.coverage {
+                        Text("Snoring \(snoringTotal(episodes, in: coverage)) of recording")
+                            .font(.footnote).foregroundStyle(.secondary)
+                    }
                 }
             }
         } header: { Text("Detection") } footer: {
