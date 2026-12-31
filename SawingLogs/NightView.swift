@@ -72,9 +72,7 @@ struct NightView: View {
                         .font(.footnote).foregroundStyle(.red)
                 }
                 if report.isAnalyzed {
-                    let snoring = episodes.map(\.snoringSeconds).reduce(0, +)
-                    LabeledContent("Snoring", value: "\(snoring.clock) (\((coverage.recorded > 0 ? snoring / coverage.recorded : 0).percent))")
-                    LabeledContent("Episodes", value: episodes.count.formatted())
+                    LabeledContent("Snoring", value: snoringTotal(episodes, in: coverage))
                     if let loudest = episodes.map(\.loudest).max() {
                         LabeledContent("Loudest snoring", value: loudest.formatted(.number.precision(.fractionLength(0))) + " dBFS")
                     }
@@ -92,13 +90,27 @@ struct NightView: View {
         }
     }
 
+    /// Total snoring and its share of the recording. Unlike the number of episodes, it never falls as the threshold is lowered.
+    private func snoringTotal(_ episodes: [Episode], in coverage: Coverage) -> String {
+        let snoring = episodes.map(\.snoringSeconds).reduce(0, +)
+        return "\(snoring.clock) (\((coverage.recorded > 0 ? snoring / coverage.recorded : 0).percent))"
+    }
+
     private func detection(_ report: NightReport, _ episodes: [Episode]) -> some View {
         Section {
             VStack(alignment: .leading) {
                 Text("Confidence needed: \(model.detector.startThreshold.percent)")
                 Slider(value: $model.detector.startThreshold, in: 0.05...0.95, step: 0.05) { Text("Confidence needed") }
             }
-            NavigationLink("Episodes (\(episodes.count))") { EpisodesView(model: model, report: report, episodes: episodes) }
+            NavigationLink {
+                EpisodesView(model: model, report: report, episodes: episodes)
+            } label: {
+                if let coverage = report.coverage {
+                    LabeledContent("Snoring", value: snoringTotal(episodes, in: coverage))
+                } else {
+                    Text("Episodes")
+                }
+            }
         } header: { Text("Detection") } footer: {
             Text("Lower finds more snoring but makes more mistakes. This applies to every night and never changes the recordings.")
         }
