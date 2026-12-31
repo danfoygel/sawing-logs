@@ -92,13 +92,13 @@ struct HeatmapTests {
 }
 
 struct EpisodeSortTests {
-    private func episode(_ start: Double, length: Double, confidence: Double) -> Episode {
-        Episode(start: at(start), end: at(start + length), snoringSeconds: length, peakConfidence: confidence, loudest: -30)
+    private func episode(_ start: Double, length: Double, confidence: Double, loudest: Double) -> Episode {
+        Episode(start: at(start), end: at(start + length), snoringSeconds: length, peakConfidence: confidence, loudest: loudest)
     }
 
     @Test func sortsByEachKeyBothWaysWithTiesLatestFirst() {
-        let episodes = [episode(0, length: 30, confidence: 0.9), episode(100, length: 60, confidence: 0.6),
-                        episode(200, length: 30, confidence: 0.7)]
+        let episodes = [episode(0, length: 30, confidence: 0.9, loudest: -40), episode(100, length: 60, confidence: 0.6, loudest: -20),
+                        episode(200, length: 30, confidence: 0.7, loudest: -40)]
         func starts(_ key: EpisodeSort.Key, ascending: Bool) -> [Date] {
             EpisodeSort(key: key, ascending: ascending).sorted(episodes).map(\.start)
         }
@@ -108,6 +108,8 @@ struct EpisodeSortTests {
         #expect(starts(.duration, ascending: true) == [at(200), at(0), at(100)])
         #expect(starts(.confidence, ascending: false) == [at(0), at(200), at(100)])
         #expect(starts(.confidence, ascending: true) == [at(100), at(200), at(0)])
+        #expect(starts(.loudness, ascending: false) == [at(100), at(200), at(0)])
+        #expect(starts(.loudness, ascending: true) == [at(200), at(0), at(100)])
     }
 
     @Test func pickingTheCurrentKeyFlipsItAndAnotherStartsDescending() {
