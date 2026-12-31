@@ -8,6 +8,7 @@ An iPhone app that records the night, finds the snoring, and shows it on one tim
 
 - Records all night with the phone locked, in 10-minute files that stay readable if the app is killed.
 - Runs alongside a podcast or radio app, and keeps no audio until that has been quiet for 2 minutes. After 32 minutes it starts keeping audio anyway.
+- Shows on the start screen whether an O2Ring is nearby, or connected to the iPhone by another app such as ViHealth. It can't tell whether the ring is on your finger or recording.
 - Finds snoring after you tap Stop, using Apple's built-in sound classifier.
 - Sums up the night in a grid with one square for every 5 minutes, colored by how much of that time was snoring.
 - Shows snoring, loudness, SpO2 and heart rate on a shared time axis. Drag across it to pick a moment and play it.
@@ -17,7 +18,7 @@ An iPhone app that records the night, finds the snoring, and shows it on one tim
 
 ## Privacy
 
-Everything stays on the phone unless you share a night or send a bug report yourself. The app has no analytics or cloud sync, and its recordings are excluded from device backups. Only Debug builds have any network code, for [bug reports](#bug-reports). It reads Health data and never writes any. A bedroom recording can pick up other people, so tell anyone who shares the room.
+Everything stays on the phone unless you share a night or send a bug report yourself. The app has no analytics or cloud sync, and its recordings are excluded from device backups. Only Debug builds have any network code, for [bug reports](#bug-reports). It reads Health data and never writes any. It uses Bluetooth only to look for the ring, and never connects to it. A bedroom recording can pick up other people, so tell anyone who shares the room.
 
 ## Build
 

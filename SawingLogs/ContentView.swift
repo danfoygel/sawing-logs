@@ -3,6 +3,7 @@ import SwiftUI
 struct ContentView: View {
     @Bindable var model: AppModel
     @State private var confirmingOldTests = false
+    @Environment(\.scenePhase) private var scenePhase
 
     var body: some View {
         NavigationStack(path: $model.path) {
@@ -10,6 +11,10 @@ struct ContentView: View {
                 if model.isRunning { recording } else { ready }
             }
             .navigationTitle("Sawing Logs")
+            // Looks for the ring only while the start screen is showing.
+            .onChange(of: scenePhase == .active && !model.isRunning && model.path.isEmpty, initial: true) { _, isShowing in
+                if isShowing { model.ring.start() } else { model.ring.stop() }
+            }
             .reportsBugs()
             .navigationDestination(for: Night.self) { NightView(model: model, night: $0) }
             .alert("Problem", isPresented: Binding(get: { model.message != nil }, set: { if !$0 { model.message = nil } })) {
@@ -43,6 +48,7 @@ struct ContentView: View {
         } footer: {
             Text("If you fall asleep to audio, play it first, then tap Start. Nothing is kept until other audio has been quiet for 2 minutes, or 32 minutes have passed since Start.")
         }
+        RingSection(ring: model.ring)
         Section("Nights") {
             if model.nights.isEmpty { Text("None yet").foregroundStyle(.secondary) }
             ForEach(model.nights) { night in
@@ -56,6 +62,43 @@ struct ContentView: View {
                         Button("Delete", role: .destructive) { model.deleteOldTests() }
                     }
             }
+        }
+    }
+}
+
+private struct RingSection: View {
+    let ring: RingCheck
+
+    var body: some View {
+        Section {
+            if ring.state == .notAsked {
+                Button("Check for O2Ring") { ring.ask() }
+            } else {
+                LabeledContent("O2Ring", value: value)
+            }
+        } footer: {
+            if let note { Text(note) }
+        }
+    }
+
+    private var value: String {
+        switch ring.state {
+        case .notAsked, .searching: "Looking"
+        case .refused: "No Bluetooth access"
+        case .bluetoothOff: "Bluetooth is off"
+        case .unavailable: "Bluetooth unavailable"
+        case .notFound: "Not found"
+        case .nearby: "Nearby"
+        case .connected: "Connected"
+        }
+    }
+
+    private var note: String? {
+        switch ring.state {
+        case .refused: "Turn on Bluetooth in Settings > Apps > Sawing Logs."
+        case .notFound: "Put the ring on to wake it, and keep it close to the phone."
+        case .nearby, .connected: "This can't tell whether the ring is on your finger or recording. Check its screen."
+        case .notAsked, .bluetoothOff, .unavailable, .searching: nil
         }
     }
 }

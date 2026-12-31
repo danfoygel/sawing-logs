@@ -25,6 +25,7 @@ final class AppModel {
             for night in oldValue where !path.contains(night) { try? FileManager.default.removeItem(at: night.exportURL) }
         }
     }
+    let ring = RingCheck()
     var mode = Recorder.Mode.standard
     var message: String?
     /// Used for every night, so nights are compared on the same terms.
