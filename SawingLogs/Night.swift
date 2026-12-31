@@ -26,6 +26,7 @@ struct Night: Identifiable, Hashable, Sendable {
     var eventsURL: URL { folder.appending(path: "events.jsonl") }
     var chunksURL: URL { folder.appending(path: "chunks.jsonl") }
     var reviewURL: URL { folder.appending(path: "review.json") }
+    var hiddenURL: URL { folder.appending(path: "hidden.json") }
 
     private static var storage: URL {
         #if DEBUG

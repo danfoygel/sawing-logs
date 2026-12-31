@@ -75,3 +75,22 @@ struct Detector: Equatable, Sendable {
         return output
     }
 }
+
+/// Episodes taken off the Episodes list. Kept as times, because a new threshold moves where episodes start and end.
+struct HiddenEpisodes: Codable, Equatable, Sendable {
+    private(set) var ranges: [DateInterval] = []
+
+    mutating func add(_ episodes: [Episode]) { ranges += episodes.map { DateInterval(start: $0.start, end: $0.end) } }
+
+    /// Whether at least half of the episode was hidden, so one that has grown a lot comes back.
+    func contains(_ episode: Episode) -> Bool {
+        let whole = DateInterval(start: episode.start, end: episode.end)
+        return ranges.contains { ($0.intersection(with: whole)?.duration ?? 0) >= whole.duration / 2 }
+    }
+
+    static func load(_ night: Night) -> HiddenEpisodes {
+        (try? JSONDecoder().decode(HiddenEpisodes.self, from: Data(contentsOf: night.hiddenURL))) ?? HiddenEpisodes()
+    }
+
+    func save(_ night: Night) throws { try JSONEncoder().encode(self).write(to: night.hiddenURL, options: .atomic) }
+}

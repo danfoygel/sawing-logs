@@ -71,7 +71,7 @@ enum SampleNight {
             try FileManager.default.copyItem(at: audio, to: night.url(of: chunk))
             try JSONLines.append(chunk, to: night.chunksURL)
             if isSearched {
-                let result = ChunkResult(windows: windows(part: part, random: &random))
+                let result = ChunkResult(windows: windows(part: part, endsInGap: part == gapAfter, random: &random))
                 try JSONEncoder().encode(result).write(to: night.resultsURL(of: chunk))
             }
             date += chunkSeconds
@@ -84,10 +84,10 @@ enum SampleNight {
         if stopsNormally { try log(date, .stop, "Stopped by user") }
     }
 
-    /// Two stretches of snoring in every third part, breathing in and out every 4 windows.
-    private static func windows(part: Int, random: inout Random) -> [Window] {
+    /// Two stretches of snoring in every third part, breathing in and out every 4 windows. One more is cut off by the gap.
+    private static func windows(part: Int, endsInGap: Bool, random: inout Random) -> [Window] {
         stride(from: 0, to: chunkSeconds - Window.length, by: Window.step).enumerated().map { n, offset in
-            let isSnoring = part % 3 == 1 && ((40..<140).contains(n) || (220..<330).contains(n)) && n % 4 != 3
+            let isSnoring = (part % 3 == 1 && ((40..<140).contains(n) || (220..<330).contains(n)) || endsInGap && n >= 372) && n % 4 != 3
             return Window(offset: offset,
                           snoring: random.next(in: isSnoring ? 0.62...0.96 : 0.01...0.12),
                           others: [Window.Label(name: "breathing", confidence: 0.2)],
@@ -131,6 +131,7 @@ struct SampleView: View {
     let screen: SampleNight.Screen
     @State private var report: NightReport?
     @State private var review: Review?
+    @State private var position = TimelinePosition()
 
     var body: some View {
         Group {
@@ -141,9 +142,10 @@ struct SampleView: View {
                 case .timeline:
                     List {
                         TimelineView(model: model, report: report, episodes: model.detector.episodes(in: report.slots),
-                                     ring: SampleNight.ring(in: DateInterval(start: report.range.lowerBound, end: report.range.upperBound)))
+                                     ring: SampleNight.ring(in: DateInterval(start: report.range.lowerBound, end: report.range.upperBound)),
+                                     position: $position)
                     }
-                case .episodes: NavigationStack { EpisodesView(model: model, report: report, episodes: model.detector.episodes(in: report.slots)) }
+                case .episodes: NavigationStack { EpisodesView(model: model, report: report, episodes: model.detector.episodes(in: report.slots), showOnTimeline: { _ in }, hiddenChanged: {}) }
                 case .log: NavigationStack { LogView(events: report.events) }
                 case .review: ReviewView(model: model, report: report, review: $review)
                 }
