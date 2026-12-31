@@ -111,6 +111,42 @@ struct WaveformConfidenceTests {
     }
 }
 
+struct RhythmTests {
+    /// Levels at 5 a second: a 1.4-second snore at each time, over a quiet room.
+    private func levels(snoresAt times: [Double], seconds: Double) -> [Double] {
+        (0..<Int(seconds * 5)).map { i in times.contains { (0..<1.4).contains(Double(i) / 5 - $0) } ? -30 : -60 }
+    }
+
+    @Test func findsASteadyInterval() throws {
+        let found = try #require(Rhythm.interval(in: levels(snoresAt: (0..<14).map { Double($0) * 4.2 }, seconds: 60), perSecond: 5))
+        #expect(abs(found - 4.2) < 0.21)
+    }
+
+    @Test func ignoresUnevenConstantAndDriftingSound() {
+        #expect(Rhythm.interval(in: levels(snoresAt: [1, 4, 13, 15.5, 27, 38, 41.5, 55], seconds: 60), perSecond: 5) == nil)
+        #expect(Rhythm.interval(in: Array(repeating: -40, count: 300), perSecond: 5) == nil)
+        #expect(Rhythm.interval(in: (0..<300).map { -60 + Double($0) / 10 }, perSecond: 5) == nil)
+    }
+
+    @Test func needsAboutThreeBreaths() {
+        let snores = (0..<14).map { Double($0) * 4 }
+        #expect(Rhythm.interval(in: levels(snoresAt: snores, seconds: 14), perSecond: 5) == nil)
+        #expect(Rhythm.interval(in: levels(snoresAt: snores, seconds: 20), perSecond: 5) != nil)
+    }
+
+    @Test func readsOnlyItsPartOfAWaveform() {
+        var columns: [Waveform.Column?] = levels(snoresAt: (0..<8).map { Double($0) * 4 }, seconds: 66).map {
+            let level = Float(pow(10, $0 / 20))
+            return Waveform.Column(peak: level, rms: level)
+        }
+        columns[200] = nil
+        let waveform = Waveform(columns: columns)
+        #expect(waveform.rhythm(from: 0, to: 30, span: .episode) != nil)
+        // Missing audio is never treated as quiet.
+        #expect(waveform.rhythm(from: 0, to: 60, span: .episode) == nil)
+    }
+}
+
 struct CoverageTests {
     private func event(_ s: Double, _ kind: NightEvent.Kind, _ text: String = "") -> NightEvent { NightEvent(date: at(s), kind: kind, text: text) }
     private func chunk(_ s: Double, _ length: Double) -> Chunk { Chunk(file: "\(s)", start: at(s), seconds: length) }
