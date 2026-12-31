@@ -77,7 +77,9 @@ struct HeatmapView: View {
     let detector: Detector
     @State private var heatmap: Heatmap?
     @State private var selection: Date?
-    @ScaledMetric(relativeTo: .caption2) private var labelWidth = 34.0
+    @ScaledMetric(relativeTo: .caption2) private var scaledLabelWidth = 34.0
+    /// Stops growing where the grid's text does, to leave room for the squares.
+    private var labelWidth: Double { min(scaledLabelWidth, 48) }
 
     private struct Key: Equatable {
         let range: ClosedRange<Date>
@@ -150,6 +152,7 @@ struct HeatmapView: View {
             Text("More")
         }
         .font(.caption2).foregroundStyle(.secondary)
+        .dynamicTypeSize(...DynamicTypeSize.xxLarge)
         .accessibilityHidden(true)
     }
 
