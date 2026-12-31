@@ -1,7 +1,7 @@
 import SwiftUI
 
 struct NightView: View {
-    @Bindable var model: AppModel
+    let model: AppModel
     let night: Night
     @State private var report: NightReport?
     @State private var ring = RingData()
@@ -102,10 +102,6 @@ struct NightView: View {
 
     private func detection(_ report: NightReport, _ episodes: [Episode], _ scroll: ScrollViewProxy) -> some View {
         Section {
-            VStack(alignment: .leading) {
-                Text("Confidence needed: \(model.detector.startThreshold.percent)")
-                Slider(value: $model.detector.startThreshold, in: 0.05...0.95, step: 0.05) { Text("Confidence needed") }
-            }
             NavigationLink {
                 EpisodesView(model: model, report: report, episodes: episodes, showOnTimeline: { episode in
                     position.show(episode, in: report.range)
@@ -120,9 +116,7 @@ struct NightView: View {
                     }
                 }
             }
-        } header: { Text("Detection") } footer: {
-            Text("Lower finds more snoring but makes more mistakes. This applies to every night and never changes the recordings.")
-        }
+        } header: { Text("Detection") }
     }
 
     private func accuracy(_ report: NightReport) -> some View {
@@ -138,7 +132,7 @@ struct NightView: View {
                 LabeledContent("Check by ear", value: review.map { "\($0.checked) of \($0.items.count)" } ?? "")
             }
         } header: { Text("Accuracy") } footer: {
-            Text("Lists up to 150 three-second clips to mark, without saying what the app decided. The results are estimates. Aim for 80% on both.")
+            Text("Lists up to 150 three-second clips to mark, and sets the confidence needed to count as snoring. Lower finds more snoring but makes more mistakes. It applies to every night and never changes the recordings. The results are estimates. Aim for 80% on both.")
         }
     }
 
