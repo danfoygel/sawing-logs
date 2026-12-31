@@ -34,6 +34,63 @@ struct DetectorTests {
     }
 }
 
+struct HeatmapTests {
+    private let utc: Calendar = {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = .gmt
+        return calendar
+    }()
+
+    /// `base` is on the hour.
+    private func slots(from start: Double, count: Int, snoring: (Int) -> Bool) -> [Slot] {
+        (0..<count).map { Slot(start: at(start + Double($0) * 1.5), snoring: snoring($0) ? 0.9 : 0, level: -30) }
+    }
+
+    private func rows(_ slots: [Slot], _ range: ClosedRange<Double>) -> [Heatmap.Hour] {
+        Heatmap(slots: slots, detector: Detector(), range: at(range.lowerBound)...at(range.upperBound), calendar: utc).hours
+    }
+
+    @Test func rowsAreClockHoursOfTwelveSquares() {
+        let hours = rows([], 1800...4000)
+        #expect(hours.map(\.start) == [at(0), at(3600)])
+        #expect(hours.allSatisfy { $0.squares.count == 12 })
+        #expect(hours[0].squares[5].state == .outside && hours[0].squares[6].state == .unrecorded)
+        #expect(hours[1].squares[1].state == .unrecorded && hours[1].squares[2].state == .outside)
+    }
+
+    @Test func aNightEndingOnTheHourHasNoEmptyRow() { #expect(rows([], 0...3600).count == 1) }
+
+    @Test func eachSquareIsTheShareOfItsOwnFiveMinutes() {
+        // 200 slots make 5 minutes: a quarter snoring, then quiet.
+        let squares = rows(slots(from: 0, count: 400) { $0 < 50 }, 0...900)[0].squares
+        #expect(squares[0].state == .recorded(seconds: 300, snoring: 75))
+        #expect(squares[0].share == 0.25 && squares[1].share == 0)
+        #expect(squares[2].state == .unrecorded && squares[2].share == nil)
+    }
+
+    @Test func missingAudioDoesntCountAsQuietButASliverCantLookSevere() {
+        #expect(rows(slots(from: 0, count: 100) { $0 < 50 }, 0...300)[0].squares[0].share == 0.5)
+        #expect(rows(slots(from: 0, count: 4) { _ in true }, 0...300)[0].squares[0].share == 0.1)
+    }
+
+    @Test func aPartlyRecordedSquareShowsItsGap() {
+        // Quiet, with 4 of the first 5 minutes missing, then a square cut short by Stop.
+        let squares = rows(slots(from: 240, count: 140) { _ in false }, 0...450)[0].squares
+        #expect(squares[0].share == 0 && squares[0].missing == 240 && squares[0].hasGap)
+        #expect(squares[1].missing == 0 && !squares[1].hasGap)
+    }
+
+    @Test func addsUpToTheSameTotalAsTheEpisodes() {
+        let slots = slots(from: 0, count: 900) { $0 % 7 < 3 } + slots(from: 1500, count: 300) { $0 % 40 < 9 }
+        let total = rows(slots, 0...2000).flatMap(\.squares).reduce(0) { $0 + $1.snoringSeconds }
+        #expect(total == Detector().episodes(in: slots).map(\.snoringSeconds).reduce(0, +))
+    }
+
+    @Test func levelsStepUpWithTheShare() {
+        #expect([0, 0.01, 0.1, 0.25, 0.5, 1].map(Heatmap.level) == [0, 1, 2, 3, 4, 4])
+    }
+}
+
 struct EpisodeSortTests {
     private func episode(_ start: Double, length: Double, confidence: Double) -> Episode {
         Episode(start: at(start), end: at(start + length), snoringSeconds: length, peakConfidence: confidence, loudest: -30)

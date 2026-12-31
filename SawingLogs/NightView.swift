@@ -80,6 +80,7 @@ struct NightView: View {
                     if let loudest = episodes.map(\.loudest).max() {
                         LabeledContent("Loudest snoring", value: loudest.formatted(.number.precision(.fractionLength(0))) + " dBFS")
                     }
+                    HeatmapView(report: report, detector: model.detector)
                 }
             } else {
                 Text("No audio was kept.")
