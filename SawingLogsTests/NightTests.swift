@@ -276,14 +276,14 @@ struct AudioTests {
         #expect((47...56).contains(loudest))
     }
 
-    @Test func clipWaveformsNeverCarryConfidence() async throws {
+    @Test func waveformsCarryConfidenceOnlyWhenAsked() async throws {
         let (night, _) = try night(chunkSeconds: [15], tonesAt: [])
         defer { try? night.delete() }
         try Analyzer.analyze(night) { _ in }
         let report = NightReport.load(night)
-        let blind = await WaveformLoader(span: .clip, showsConfidence: false).waveform(at: at(6), in: report)
+        let plain = await WaveformLoader(span: .clip, showsConfidence: false).waveform(at: at(6), in: report)
         let colored = await WaveformLoader(span: .clip, showsConfidence: true).waveform(at: at(6), in: report)
-        #expect(blind?.confidences.allSatisfy { $0 == nil } == true)
+        #expect(plain?.confidences.allSatisfy { $0 == nil } == true)
         #expect(colored?.confidences.contains { $0 != nil } == true)
     }
 

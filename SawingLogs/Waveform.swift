@@ -89,6 +89,7 @@ struct Waveform: Equatable, Sendable {
 /// Reads one waveform at a time, off the main thread, and skips rows that have already scrolled away.
 actor WaveformLoader {
     private let span: Waveform.Span
+    /// Whether waveforms carry the confidence at each moment.
     private let showsConfidence: Bool
     private var loaded: [Date: Waveform] = [:]
 

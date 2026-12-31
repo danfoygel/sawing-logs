@@ -250,6 +250,8 @@ struct WaveformView: View {
     let waveform: Waveform?
     /// The part drawn at full strength, as fractions of the width. It may run past the end.
     var unfaded: ClosedRange<Double> = 0...1
+    /// For sound with no confidence of its own.
+    var unrated = Color.gray
 
     var body: some View {
         Canvas { context, size in
@@ -279,7 +281,7 @@ struct WaveformView: View {
                     index += 1
                 }
                 // Sound the classifier hasn't answered for must not look like "no snoring".
-                let color = confidence.map(Color.confidence) ?? .gray
+                let color = confidence.map(Color.confidence) ?? unrated
                 var inside = context, outside = context
                 inside.clip(to: Path(strong))
                 outside.clip(to: Path(strong), options: .inverse)
@@ -294,7 +296,7 @@ struct WaveformView: View {
     }
 }
 
-private extension Color {
+extension Color {
     /// Slate at 0%, then violet, pink and orange. Going from blue straight to orange would pass through gray in the middle.
     static func confidence(_ value: Double) -> Color {
         let stops = [Color(red: 0.36, green: 0.47, blue: 0.62), Color(red: 0.5, green: 0.36, blue: 0.8),

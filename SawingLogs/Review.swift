@@ -1,6 +1,6 @@
 import Foundation
 
-/// A blind listening check. Detected and undetected windows are sampled separately, because snoring
+/// A listening check. Detected and undetected windows are sampled separately, because snoring
 /// may be rare, and then weighted by how common each group was that night.
 struct Review: Codable, Sendable {
     /// `unsure` can't be picked any more, but older builds saved it.
