@@ -54,6 +54,7 @@ targets:
         UIBackgroundModes: [audio]
         UIFileSharingEnabled: true
         LSSupportsOpeningDocumentsInPlace: true
+        NSBluetoothAlwaysUsageDescription: Checks whether your O2Ring is nearby or connected before you start a night. It never connects to the ring.
         NSHealthShareUsageDescription: Shows the oxygen and heart rate readings ViHealth saved next to your snoring. Your data stays on this iPhone.
         NSMicrophoneUsageDescription: Records sound overnight to find snoring. Recordings stay on this iPhone unless you copy them.
     entitlements:
