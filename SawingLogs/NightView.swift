@@ -10,9 +10,14 @@ struct NightView: View {
     @State private var reviewing = false
     @State private var confirmingDelete = false
     @State private var export: URL?
+    @State private var position = TimelinePosition()
     @Environment(\.dismiss) private var dismiss
 
     var body: some View {
+        ScrollViewReader { scroll in list(scroll) }
+    }
+
+    private func list(_ scroll: ScrollViewProxy) -> some View {
         List {
             if let report {
                 if let fraction = model.analyzing[night.id] {
@@ -23,11 +28,12 @@ struct NightView: View {
                 let episodes = model.detector.episodes(in: report.slots)
                 summary(report, episodes)
                 Section("Timeline") {
-                    TimelineView(model: model, report: report, episodes: episodes, ring: ring)
+                    TimelineView(model: model, report: report, episodes: episodes, ring: ring, position: $position)
+                        .id("timeline")
                     if let ringMessage { Text(ringMessage).font(.footnote).foregroundStyle(.secondary) }
                 }
                 if report.isAnalyzed, !report.slots.isEmpty {
-                    detection(report, episodes)
+                    detection(report, episodes, scroll)
                     accuracy(report)
                 }
                 gaps(report)
@@ -92,13 +98,18 @@ struct NightView: View {
         }
     }
 
-    private func detection(_ report: NightReport, _ episodes: [Episode]) -> some View {
+    private func detection(_ report: NightReport, _ episodes: [Episode], _ scroll: ScrollViewProxy) -> some View {
         Section {
             VStack(alignment: .leading) {
                 Text("Confidence needed: \(model.detector.startThreshold.percent)")
                 Slider(value: $model.detector.startThreshold, in: 0.05...0.95, step: 0.05) { Text("Confidence needed") }
             }
-            NavigationLink("Episodes (\(episodes.count))") { EpisodesView(model: model, report: report, episodes: episodes) }
+            NavigationLink("Episodes (\(episodes.count))") {
+                EpisodesView(model: model, report: report, episodes: episodes) { episode in
+                    position.show(episode, in: report.range)
+                    scroll.scrollTo("timeline", anchor: .top)
+                }
+            }
         } header: { Text("Detection") } footer: {
             Text("Lower finds more snoring but makes more mistakes. This applies to every night and never changes the recordings.")
         }
@@ -183,29 +194,6 @@ struct LogView: View {
         }
         .navigationTitle("Log")
         .reportsBugs()
-    }
-}
-
-struct EpisodesView: View {
-    let model: AppModel
-    let report: NightReport
-    let episodes: [Episode]
-    var body: some View {
-        List(episodes) { episode in
-            Button {
-                model.play(report, around: episode.start, before: 3, after: min(60, episode.end.timeIntervalSince(episode.start)) + 3)
-            } label: {
-                VStack(alignment: .leading) {
-                    Text("\(episode.start.formatted(date: .omitted, time: .standard)), \(episode.end.timeIntervalSince(episode.start).clock)")
-                    Text("Up to \(episode.peakConfidence.percent) confident, \(episode.loudest.formatted(.number.precision(.fractionLength(0)))) dBFS")
-                        .font(.footnote).foregroundStyle(.secondary)
-                }
-            }
-        }
-        .navigationTitle("Episodes")
-        .reportsBugs()
-        .toolbar { if model.isPlaying { Button("Stop", systemImage: "stop.fill") { model.stopPlayback() } } }
-        .onDisappear { model.stopPlayback() }
     }
 }
 

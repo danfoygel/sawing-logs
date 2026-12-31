@@ -131,6 +131,7 @@ struct SampleView: View {
     let screen: SampleNight.Screen
     @State private var report: NightReport?
     @State private var review: Review?
+    @State private var position = TimelinePosition()
 
     var body: some View {
         Group {
@@ -141,9 +142,10 @@ struct SampleView: View {
                 case .timeline:
                     List {
                         TimelineView(model: model, report: report, episodes: model.detector.episodes(in: report.slots),
-                                     ring: SampleNight.ring(in: DateInterval(start: report.range.lowerBound, end: report.range.upperBound)))
+                                     ring: SampleNight.ring(in: DateInterval(start: report.range.lowerBound, end: report.range.upperBound)),
+                                     position: $position)
                     }
-                case .episodes: NavigationStack { EpisodesView(model: model, report: report, episodes: model.detector.episodes(in: report.slots)) }
+                case .episodes: NavigationStack { EpisodesView(model: model, report: report, episodes: model.detector.episodes(in: report.slots)) { _ in } }
                 case .log: NavigationStack { LogView(events: report.events) }
                 case .review: ReviewView(model: model, report: report, review: $review)
                 }
