@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// Every episode with its waveform, latest first.
+/// Every episode with its waveform, latest first unless sorted another way.
 struct EpisodesView: View {
     let model: AppModel
     let report: NightReport
@@ -13,14 +13,17 @@ struct EpisodesView: View {
     @State private var selecting = false
     @State private var selection: Set<Episode.ID> = []
     @State private var loader = WaveformLoader()
+    @AppStorage("episodeSortKey") private var sortKey = EpisodeSort.Key.time
+    @AppStorage("episodeSortAscending") private var sortAscending = false
     @Environment(\.dismiss) private var dismiss
 
     var body: some View {
         let shown = episodes.filter { !hidden.contains($0) }
+        let sort = EpisodeSort(key: sortKey, ascending: sortAscending)
         ScrollView {
             LazyVStack(spacing: 0) {
                 if !shown.isEmpty { ConfidenceLegend() }
-                ForEach(shown.reversed()) { episode in
+                ForEach(sort.sorted(shown)) { episode in
                     EpisodeRow(model: model, report: report, episode: episode, loader: loader,
                                isSelected: selecting ? selection.contains(episode.id) : nil,
                                toggle: { selection.formSymmetricDifference([episode.id]) },
@@ -38,6 +41,9 @@ struct EpisodesView: View {
         .navigationBarTitleDisplayMode(.inline)
         .reportsBugs()
         .toolbar {
+            if !shown.isEmpty {
+                ToolbarItem(placement: .primaryAction) { sortMenu(sort) }
+            }
             if !shown.isEmpty || selecting {
                 ToolbarItem(placement: .primaryAction) {
                     Button(selecting ? "Done" : "Select") {
@@ -59,6 +65,26 @@ struct EpisodesView: View {
         }
         .onAppear { hidden = HiddenEpisodes.load(report.night) }
         .onDisappear { model.stopPlayback() }
+    }
+
+    /// The current key shows its direction, and picking it again flips that.
+    private func sortMenu(_ sort: EpisodeSort) -> some View {
+        Menu("Sort", systemImage: "arrow.up.arrow.down") {
+            ForEach(EpisodeSort.Key.allCases, id: \.self) { key in
+                Button {
+                    let next = sort.picking(key)
+                    sortKey = next.key
+                    sortAscending = next.ascending
+                } label: {
+                    if key == sort.key {
+                        Label(key.title, systemImage: sort.ascending ? "chevron.up" : "chevron.down")
+                    } else {
+                        Text(key.title)
+                    }
+                }
+                .accessibilityValue(key == sort.key ? (sort.ascending ? "Ascending" : "Descending") : "")
+            }
+        }
     }
 
     @ViewBuilder private func footer(hiddenCount: Int) -> some View {
@@ -165,13 +191,24 @@ private struct EpisodeRow: View {
 
     private var playhead: some View {
         // The app has a TimelineView of its own.
-        SwiftUI.TimelineView(.animation) { _ in
-            GeometryReader { area in
-                if let playing = model.playing {
-                    let time = playing.start.timeIntervalSince(episode.start) + Waveform.before + model.playbackTime
-                    Rectangle().fill(.primary).frame(width: 2)
-                        .offset(x: area.size.width * min(1, time / Waveform.length) - 1)
-                }
+        SwiftUI.TimelineView(.animation) { tick in
+            Playhead(model: model, episodeStart: episode.start, tick: tick.date)
+        }
+    }
+}
+
+private struct Playhead: View {
+    let model: AppModel
+    let episodeStart: Date
+    /// Not read, but it changes on every tick, so `playbackTime`, which isn't observed, is read again.
+    let tick: Date
+
+    var body: some View {
+        GeometryReader { area in
+            if let playing = model.playing {
+                let time = playing.start.timeIntervalSince(episodeStart) + Waveform.before + model.playbackTime
+                Rectangle().fill(.primary).frame(width: 2)
+                    .offset(x: area.size.width * min(1, time / Waveform.length) - 1)
             }
         }
     }
