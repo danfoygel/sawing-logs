@@ -96,7 +96,7 @@ private struct RingSection: View {
     private var note: String? {
         switch ring.state {
         case .refused: "Turn on Bluetooth in Settings > Apps > Sawing Logs."
-        case .notFound: "Put the ring on to wake it, and keep it close to the phone."
+        case .notFound: "Put the ring on to wake it, and keep it close to the phone. If its screen shows it's recording, trust that: it may not show up here."
         case .nearby, .connected: "This can't tell whether the ring is on your finger or recording. Check its screen."
         case .notAsked, .bluetoothOff, .unavailable, .searching: nil
         }
