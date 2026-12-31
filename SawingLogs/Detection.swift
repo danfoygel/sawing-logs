@@ -43,20 +43,34 @@ struct Detector: Equatable, Sendable {
     /// Pauses up to this long, such as breathing in, stay inside one episode.
     var mergeGap: TimeInterval = 10
 
+    /// Every slot in time order, with whether it counts as snoring and whether audio is missing just before it.
+    private func marked(_ slots: [Slot]) -> [(slot: Slot, isSnoring: Bool, followsGap: Bool)] {
+        var active = false
+        var previousEnd: Date?
+        return slots.sorted { $0.start < $1.start }.map { slot in
+            let followsGap = previousEnd.map { slot.start.timeIntervalSince($0) > Coverage.smallestGap } ?? false
+            if followsGap { active = false }
+            previousEnd = slot.end
+            active = slot.snoring >= (active ? stopThreshold : startThreshold)
+            return (slot, active, followsGap)
+        }
+    }
+
+    /// The slots that count as snoring. Their total length is the episodes' total `snoringSeconds`.
+    func snoring(in slots: [Slot]) -> [Slot] { marked(slots).filter(\.isSnoring).map(\.slot) }
+
     func episodes(in slots: [Slot]) -> [Episode] {
         var output: [Episode] = []
         var active = false
-        var previousEnd: Date?
         // Never join episodes across missing audio.
         var mayMerge = false
 
-        for slot in slots.sorted(by: { $0.start < $1.start }) {
-            if let previousEnd, slot.start.timeIntervalSince(previousEnd) > Coverage.smallestGap {
+        for (slot, isSnoring, followsGap) in marked(slots) {
+            if followsGap {
                 active = false
                 mayMerge = false
             }
-            previousEnd = slot.end
-            guard slot.snoring >= (active ? stopThreshold : startThreshold) else {
+            guard isSnoring else {
                 active = false
                 continue
             }
