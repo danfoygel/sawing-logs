@@ -93,19 +93,20 @@ struct Detector: Equatable, Sendable {
 /// The order of the Episodes list.
 struct EpisodeSort: Equatable, Sendable {
     enum Key: String, CaseIterable, Sendable {
-        case time, duration, confidence
+        case time, duration, confidence, loudness
 
         var title: String {
             switch self {
             case .time: "Time"
             case .duration: "Duration"
             case .confidence: "Confidence"
+            case .loudness: "Loudness"
             }
         }
     }
 
     var key = Key.time
-    /// Every key starts descending: the latest, longest or most confident first.
+    /// Every key starts descending: the latest, longest, most confident or loudest first.
     var ascending = false
 
     func picking(_ new: Key) -> EpisodeSort { EpisodeSort(key: new, ascending: new == key && !ascending) }
@@ -117,6 +118,7 @@ struct EpisodeSort: Equatable, Sendable {
             case .time: episode.start.timeIntervalSinceReferenceDate
             case .duration: episode.end.timeIntervalSince(episode.start)
             case .confidence: episode.peakConfidence
+            case .loudness: episode.loudest
             }
         }
         return episodes.sorted {
