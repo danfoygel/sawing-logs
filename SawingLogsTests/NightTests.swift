@@ -442,9 +442,19 @@ struct ThinningTests {
         }
     }
 
+    @Test func keepsTheLowestInViewAtItsEdges() {
+        var readings = (0..<5000).map { Reading(date: at(Double($0)), value: 95) }
+        // Lower still just outside the view.
+        for (second, value) in [(1009, 70.0), (1010, 85), (1990, 84), (1991, 70)] { readings[second] = Reading(date: at(Double(second)), value: value) }
+        let view = at(1010)...at(1990)
+        let area = Thinning.Area(view: view, isMoving: false, in: at(0)...at(5000), buckets: 20)
+        let points = Thinning.thin(readings, in: area.range, buckets: area.buckets, breakAfter: 30).points.filter { view.contains($0.date) }
+        #expect(points.contains { $0.value == 85 } && points.contains { $0.value == 84 } && !points.contains { $0.value == 70 })
+    }
+
     @Test func movingALittleKeepsTheSamePoints() {
         // A step is half of 1024 seconds.
-        func area(_ start: Double) -> Thinning.Area { Thinning.Area(around: at(start)...at(start + 1024), from: at(0), buckets: 200) }
+        func area(_ start: Double) -> Thinning.Area { Thinning.Area(view: at(start)...at(start + 1024), isMoving: true, in: at(0)...at(20_000), buckets: 200) }
         #expect(area(1030) == area(1500))
         #expect(area(1030) != area(1540))
     }

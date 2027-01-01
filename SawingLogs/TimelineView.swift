@@ -113,11 +113,11 @@ struct TimelineView: View {
         }
     }
 
-    /// What to work out points for: more than is in view when zoomed in, so moving a little shows what's already there.
+    /// What to work out points for: exactly what's in view, or more while fingers move it, so there's always something to show.
     private var area: Thinning.Area {
-        // The combined chart is about twice as wide.
-        let buckets = isCombined ? 300 : 200
-        return zoom.map { Thinning.Area(around: $0, from: report.range.lowerBound, buckets: buckets) } ?? Thinning.Area(range: report.range, buckets: buckets)
+        Thinning.Area(view: domain, isMoving: zoom != nil && touch != nil, in: report.range,
+                      // The combined chart is about twice as wide.
+                      buckets: isCombined ? 300 : 200)
     }
 
     private func inView(_ points: [PlotPoint]) -> [PlotPoint] { points.filter { domain.contains($0.date) } }

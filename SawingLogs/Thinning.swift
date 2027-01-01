@@ -20,6 +20,12 @@ enum Thinning {
             self.buckets = buckets
         }
 
+        /// Only a view that isn't moving is sure to show its own lowest and highest readings right up to its edges, because
+        /// its buckets end where it does.
+        init(view: ClosedRange<Date>, isMoving: Bool, in night: ClosedRange<Date>, buckets: Int) {
+            self = isMoving ? Self(around: view, from: night.lowerBound, buckets: buckets) : Self(range: view, buckets: buckets)
+        }
+
         /// More than is in view, in steps from `origin`, so it changes only now and then while the view moves or zooms,
         /// and the points in it stay the same. The view itself gets at least `buckets`, and at most about 1.4 times that.
         init(around view: ClosedRange<Date>, from origin: Date, buckets: Int) {
