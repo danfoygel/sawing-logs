@@ -93,9 +93,21 @@ enum HealthFiles {
         for await _ in requests { await save(threshold: threshold) }
     }
 
+    /// Removes readings whose night is gone, in case one was deleted just as its readings were being written.
+    static func removeLeftovers(in folder: URL = Night.healthFolder, keeping nights: [Night]) {
+        let names = Set(nights.map(\.healthURL.lastPathComponent))
+        let files = (try? FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil)) ?? []
+        for file in files where file.pathExtension == "json" && !names.contains(file.lastPathComponent) {
+            try? FileManager.default.removeItem(at: file)
+        }
+    }
+
     @concurrent private static func save(threshold: Double) async {
+        guard SampleNight.screen == nil else { return }
+        removeLeftovers(keeping: Night.all())
+        defer { removeLeftovers(keeping: Night.all()) }
         // Never brings up the permission sheet by itself.
-        guard SampleNight.screen == nil, await HealthReader().hasAsked() else { return }
+        guard await HealthReader().hasAsked() else { return }
         try? FileManager.default.createDirectory(at: Night.healthFolder, withIntermediateDirectories: true)
         for night in Night.all() {
             let report = NightReport.load(night), range = DateInterval(start: report.range.lowerBound, end: report.range.upperBound)

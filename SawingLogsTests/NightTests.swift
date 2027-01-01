@@ -535,6 +535,15 @@ struct ExportTests {
         #expect(try files.contentsOfDirectory(atPath: Night.stagingURL.path).isEmpty)
     }
 
+    @Test func readingsOfADeletedNightAreRemoved() throws {
+        let files = FileManager.default, folder = files.temporaryDirectory.appending(path: UUID().uuidString, directoryHint: .isDirectory)
+        try files.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? files.removeItem(at: folder) }
+        for name in ["kept.json", "deleted.json", "done"] { try Data().write(to: folder.appending(path: name)) }
+        HealthFiles.removeLeftovers(in: folder, keeping: [Night(folder: folder.appending(path: "kept", directoryHint: .isDirectory))])
+        #expect(try Set(files.contentsOfDirectory(atPath: folder.path)) == ["kept.json", "done"])
+    }
+
     @Test func saysWhenReadingsAreMissing() {
         func summary(_ ring: RingData?) -> String {
             HealthExport(start: at(0), end: at(60), timeZone: "GMT", startThreshold: 0.5, ring: ring, watch: WatchData()).summary
