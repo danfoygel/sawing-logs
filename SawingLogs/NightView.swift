@@ -97,7 +97,7 @@ struct NightView: View {
             if SampleNight.screen == .landscapePicked {
                 // An hour in the middle of the night, with a moment picked in an episode.
                 position.show(from: loaded.range.lowerBound + 7200, span: 3600, in: loaded.range)
-                position.selection = loaded.range.lowerBound + 9150
+                position.selection = loaded.range.lowerBound + 9153
             }
             #endif
         }
