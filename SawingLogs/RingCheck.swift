@@ -19,7 +19,7 @@ final class RingCheck: NSObject {
     override init() {
         super.init()
         #if DEBUG
-        if SampleNight.screen != nil { state = .nearby; return }
+        if let screen = SampleNight.screen { state = screen == .homeNoRing ? .notFound : .nearby; return }
         #endif
         update()
     }
