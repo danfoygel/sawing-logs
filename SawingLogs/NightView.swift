@@ -16,26 +16,40 @@ struct NightView: View {
     /// Goes up when hiding episodes changes the night's folder.
     @State private var hiddenRevision = 0
     @State private var position = TimelinePosition()
+    /// The stacked charts' height, to keep their place in the list while they're covered.
+    @State private var chartsHeight: CGFloat = 0
+    /// Compact on an iPhone in landscape only.
+    @Environment(\.verticalSizeClass) private var verticalSizeClass
     @Environment(\.dismiss) private var dismiss
 
     var body: some View {
         ScrollViewReader { scroll in list(scroll) }
     }
 
+    private var isLandscape: Bool { verticalSizeClass == .compact }
+
     private func list(_ scroll: ScrollViewProxy) -> some View {
-        List {
+        let episodes = report.map { model.detector.episodes(in: $0.slots) } ?? []
+        return List {
             if let report {
                 if let fraction = model.analyzing[night.id] {
                     Section { ProgressView(value: fraction) { Text("Finding snores. Keep the app open.") } }
                 } else if !report.isAnalyzed {
                     Section { Button("Find snores") { model.analyze(night) } }
                 }
-                let episodes = model.detector.episodes(in: report.slots)
                 summary(report, episodes)
                 SleepSection(report: report, detector: model.detector, watch: watch, message: watchMessage)
                 Section("Timeline") {
-                    TimelineView(model: model, report: report, episodes: episodes, ring: ring, watch: watch, position: $position)
-                        .id("timeline")
+                    Group {
+                        if isLandscape {
+                            // Not drawn while the combined chart covers it.
+                            Color.clear.frame(height: chartsHeight)
+                        } else {
+                            TimelineView(model: model, report: report, episodes: episodes, ring: ring, watch: watch, position: $position)
+                                .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { chartsHeight = $0 }
+                        }
+                    }
+                    .id("timeline")
                     if let ringMessage { Text(ringMessage).font(.footnote).foregroundStyle(.secondary) }
                 }
                 if report.isAnalyzed, !report.slots.isEmpty {
@@ -60,6 +74,15 @@ struct NightView: View {
                 ProgressView()
             }
         }
+        // Over the list rather than in place of it, so the list keeps its place and the screens opened from it stay open.
+        .accessibilityHidden(isLandscape)
+        .overlay {
+            if isLandscape, let report {
+                TimelineView(model: model, report: report, episodes: episodes, ring: ring, watch: watch, position: $position, isCombined: true)
+                    .padding(.horizontal).padding(.top, 6)
+                    .background(Color(.systemBackground))
+            }
+        }
         .navigationTitle(report?.range.lowerBound.formatted(date: .abbreviated, time: .shortened) ?? "Night")
         .navigationBarTitleDisplayMode(.inline)
         .reportsBugs()
@@ -71,6 +94,11 @@ struct NightView: View {
             await loadWatch(loaded)
             #if DEBUG
             if SampleNight.screen == .nightShared { prepareExport(loaded) }
+            if SampleNight.screen == .landscapePicked {
+                // An hour in the middle of the night, with a moment picked in an episode.
+                position.show(from: loaded.range.lowerBound + 7200, span: 3600, in: loaded.range)
+                position.selection = loaded.range.lowerBound + 9153
+            }
             #endif
         }
         // A zip is a snapshot of the night, so new results or hidden episodes make it stale.
