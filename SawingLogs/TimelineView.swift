@@ -96,25 +96,20 @@ struct TimelineView: View {
                       variability: watch.variability.count)) {
             let slots = report.slots, domain = domain, breaths = watch.respiratoryRate, variabilityReadings = watch.variability
             let spo2Readings = spo2, heartRateReadings = heartRate
-            let spo2Gap = ring.spo2.isEmpty ? Self.watchGap : 30, heartRateGap = ring.heartRate.isEmpty ? Self.watchGap : 30
             plots = await Task.detached {
                 func thin(_ readings: [Reading], _ gap: TimeInterval) -> ([PlotPoint], Bool) {
                     Thinning.thin(readings, in: domain, buckets: 200, breakAfter: gap)
                 }
                 let snoring = thin(slots.map { Reading(date: $0.start, value: $0.snoring) }, 3)
                 let level = thin(slots.map { Reading(date: $0.start, value: $0.level) }, 3)
-                let spo2 = thin(spo2Readings, spo2Gap), heartRate = thin(heartRateReadings, heartRateGap)
-                let respiratoryRate = thin(breaths, Self.watchGap)
-                // So few that a broken line would be mostly lone dots.
-                let variability = thin(variabilityReadings, 3 * 3600)
+                let spo2 = thin(spo2Readings, 30), heartRate = thin(heartRateReadings, 30)
+                let respiratoryRate = thin(breaths, 30), variability = thin(variabilityReadings, 30)
                 return Plots(snoring: snoring.0, level: level.0, spo2: spo2.0, heartRate: heartRate.0, respiratoryRate: respiratoryRate.0, variability: variability.0,
                              thinned: snoring.1 || level.1 || spo2.1 || heartRate.1 || respiratoryRate.1 || variability.1)
             }.value
         }
     }
 
-    /// The Watch can go many minutes between readings, so only a longer break counts as a gap.
-    private nonisolated static let watchGap: TimeInterval = 1800
     /// From the ring, or from the Watch when there's nothing from the ring.
     private var spo2: [Reading] { ring.spo2.isEmpty ? watch.spo2 : ring.spo2 }
     private var heartRate: [Reading] { ring.heartRate.isEmpty ? watch.heartRate : ring.heartRate }
@@ -141,10 +136,13 @@ struct TimelineView: View {
                     }
                 }
                 ForEach(points) {
-                    LineMark(x: .value("Time", $0.date), y: .value(title, $0.value), series: .value("Segment", $0.segment))
-                        .foregroundStyle(color).lineStyle(StrokeStyle(lineWidth: 1))
-                    // A lone reading has no line to show it.
-                    if isSparse { PointMark(x: .value("Time", $0.date), y: .value(title, $0.value)).foregroundStyle(color).symbolSize(8) }
+                    if isSparse {
+                        // The Watch can go minutes or hours between readings. A line would look like it measured all along.
+                        PointMark(x: .value("Time", $0.date), y: .value(title, $0.value)).foregroundStyle(color).symbolSize(14)
+                    } else {
+                        LineMark(x: .value("Time", $0.date), y: .value(title, $0.value), series: .value("Segment", $0.segment))
+                            .foregroundStyle(color).lineStyle(StrokeStyle(lineWidth: 1))
+                    }
                 }
                 selectionMark
             }

@@ -10,7 +10,7 @@ import SwiftUI
 /// `tmp/sample-ready` appears in the app's data container.
 enum SampleNight {
     enum Screen: String {
-        case home, homeNoRing, recording, night, sleep, timeline, timelineEnd, nightEnd, episodes, episodesEnd, log, review
+        case home, homeNoRing, recording, night, sleep, timeline, timelineEnd, timelineNoRing, nightEnd, episodes, episodesEnd, log, review
     }
 
     static let screen = UserDefaults.standard.string(forKey: "sampleScreen").flatMap(Screen.init)
@@ -39,6 +39,7 @@ enum SampleNight {
 
     /// Readings every 4 seconds, with a minute of lost contact.
     static func ring(in range: DateInterval) -> RingData {
+        if screen == .timelineNoRing { return RingData() }
         var random = Random(seed: 7), data = RingData(), spo2 = 96.0, heartRate = 57.0
         for (n, time) in stride(from: 0, to: range.duration, by: 4).enumerated() {
             if (3000..<3015).contains(n) { data.skipped += 1; continue }
@@ -67,6 +68,9 @@ enum SampleNight {
         }
         for time in stride(from: 0, to: range.duration, by: 300) {
             data.heartRate.append(Reading(date: range.start + time, value: random.next(in: 50...64).rounded()))
+        }
+        for time in stride(from: 1800, to: range.duration, by: 1800) {
+            data.spo2.append(Reading(date: range.start + time, value: random.next(in: 93...98).rounded()))
         }
         for time in stride(from: 3600, to: range.duration, by: 7200) {
             data.variability.append(Reading(date: range.start + time, value: random.next(in: 35...60).rounded()))
@@ -164,7 +168,7 @@ struct SampleView: View {
                 switch screen {
                 case .home, .homeNoRing, .recording: ContentView(model: model)
                 case .night, .sleep, .nightEnd: NavigationStack { NightView(model: model, night: report.night) }
-                case .timeline, .timelineEnd:
+                case .timeline, .timelineEnd, .timelineNoRing:
                     List {
                         let range = DateInterval(start: report.range.lowerBound, end: report.range.upperBound)
                         TimelineView(model: model, report: report, episodes: model.detector.episodes(in: report.slots),
