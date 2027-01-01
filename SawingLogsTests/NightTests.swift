@@ -154,6 +154,60 @@ struct TimelinePositionTests {
         position.show(episode(10, 40), in: at(0)...at(300))
         #expect(position.zoom == at(0)...at(300))
     }
+
+    @Test func pinchingKeepsTheTimeBetweenTheFingers() {
+        var position = TimelinePosition()
+        let night = at(0)...at(10_000)
+        position.pinch(from: night, at: 0.25, to: 0.25, scale: 4, in: night)
+        #expect(position.zoom == at(1875)...at(4375))
+        // The fingers also moved from a quarter to half of the way across.
+        position.pinch(from: night, at: 0.25, to: 0.5, scale: 4, in: night)
+        #expect(position.zoom == at(1250)...at(3750))
+        // Never past the edges.
+        position.pinch(from: night, at: 0, to: 0.5, scale: 4, in: night)
+        #expect(position.zoom == at(0)...at(2500))
+        position.pinch(from: at(7500)...at(10_000), at: 0.5, to: 0.5, scale: 0.5, in: night)
+        #expect(position.zoom == at(5000)...at(10_000))
+    }
+
+    @Test func pinchingStopsAtAMinuteAndAtTheWholeNight() {
+        var position = TimelinePosition()
+        let night = at(0)...at(10_000)
+        position.pinch(from: at(1000)...at(1100), at: 0.5, to: 0.5, scale: 10, in: night)
+        #expect(position.zoom == at(1020)...at(1080))
+        // The button goes closer. Pinching doesn't jump back out from there.
+        position.pinch(from: at(1000)...at(1020), at: 0.5, to: 0.5, scale: 2, in: night)
+        #expect(position.zoom == at(1000)...at(1020))
+        position.pinch(from: at(1000)...at(1020), at: 0.5, to: 0.5, scale: 0.5, in: night)
+        #expect(position.zoom == at(990)...at(1030))
+        position.pinch(from: at(1000)...at(4000), at: 0.5, to: 0.5, scale: 0.1, in: night)
+        #expect(position.zoom == nil)
+        // A night shorter than a minute is always all in view.
+        position.pinch(from: at(0)...at(30), at: 0.5, to: 0.5, scale: 3, in: at(0)...at(30))
+        #expect(position.zoom == nil)
+    }
+
+    @Test func swipingMovesTheViewWithinTheNight() {
+        var position = TimelinePosition()
+        let night = at(0)...at(10_000), start = at(4000)...at(5000)
+        position.pan(from: start, by: 0.5, in: night)
+        #expect(position.zoom == at(3500)...at(4500))
+        position.pan(from: start, by: -0.25, in: night)
+        #expect(position.zoom == at(4250)...at(5250))
+        position.pan(from: start, by: 20, in: night)
+        #expect(position.zoom == at(0)...at(1000))
+        position.pan(from: start, by: -20, in: night)
+        #expect(position.zoom == at(9000)...at(10_000))
+    }
+
+    @Test func picksATimeInView() {
+        var position = TimelinePosition()
+        position.pick(at: 0.25, in: at(0)...at(10_000))
+        #expect(position.selection == at(2500) && position.zoom == nil)
+        position.zoom = at(4000)...at(5000)
+        position.pick(at: 0.25, in: at(0)...at(10_000))
+        #expect(position.selection == at(4250))
+    }
 }
 
 struct WaveformConfidenceTests {
@@ -376,6 +430,33 @@ struct ThinningTests {
         #expect(result.thinned && result.points.count <= 402)
         #expect(result.points.contains { $0.value == 81 && $0.date == at(2345 * 4) })
         #expect(result.points.last?.segment == 1)
+    }
+
+    @Test(arguments: [15.0, 60, 100, 1000, 7000, 20_000]) func coversMoreThanIsInView(span: Double) {
+        for start in stride(from: 0, through: span * 3, by: span * 0.17) {
+            let area = Thinning.Area(around: at(start)...at(start + span), from: at(0), buckets: 200)
+            // At least a third of the view on each side.
+            #expect(area.range.lowerBound <= at(start - span / 3) && area.range.upperBound >= at(start + span * 4 / 3))
+            let inView = Double(area.buckets) * span / area.range.upperBound.timeIntervalSince(area.range.lowerBound)
+            #expect((199.9...283).contains(inView))
+        }
+    }
+
+    @Test func keepsTheLowestInViewAtItsEdges() {
+        var readings = (0..<5000).map { Reading(date: at(Double($0)), value: 95) }
+        // Lower still just outside the view.
+        for (second, value) in [(1009, 70.0), (1010, 85), (1990, 84), (1991, 70)] { readings[second] = Reading(date: at(Double(second)), value: value) }
+        let view = at(1010)...at(1990)
+        let area = Thinning.Area(view: view, isMoving: false, in: at(0)...at(5000), buckets: 20)
+        let points = Thinning.thin(readings, in: area.range, buckets: area.buckets, breakAfter: 30).points.filter { view.contains($0.date) }
+        #expect(points.contains { $0.value == 85 } && points.contains { $0.value == 84 } && !points.contains { $0.value == 70 })
+    }
+
+    @Test func movingALittleKeepsTheSamePoints() {
+        // A step is half of 1024 seconds.
+        func area(_ start: Double) -> Thinning.Area { Thinning.Area(view: at(start)...at(start + 1024), isMoving: true, in: at(0)...at(20_000), buckets: 200) }
+        #expect(area(1030) == area(1500))
+        #expect(area(1030) != area(1540))
     }
 }
 
