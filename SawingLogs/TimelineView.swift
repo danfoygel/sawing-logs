@@ -212,14 +212,13 @@ struct TimelineView: View {
             Chart {
                 backgroundMarks
                 if showsEpisodes { episodeMarks }
-                ForEach(points) {
-                    if isSparse {
-                        // The Watch can go minutes or hours between readings. A line would look like it measured all along.
-                        PointMark(x: .value("Time", $0.date), y: .value(title, $0.value)).foregroundStyle(color).symbolSize(14)
-                    } else {
-                        LineMark(x: .value("Time", $0.date), y: .value(title, $0.value), series: .value("Segment", $0.segment))
-                            .foregroundStyle(color).lineStyle(StrokeStyle(lineWidth: 1))
-                    }
+                // One plot rather than a mark for each point, which is too slow to keep up with a finger.
+                if isSparse {
+                    // The Watch can go minutes or hours between readings. A line would look like it measured all along.
+                    PointPlot(points, x: .value("Time", \.date), y: .value(title, \.value)).foregroundStyle(color).symbolSize(14)
+                } else {
+                    LinePlot(points, x: .value("Time", \.date), y: .value(title, \.value), series: .value("Segment", \.segment))
+                        .foregroundStyle(color).lineStyle(StrokeStyle(lineWidth: 1))
                 }
                 selectionMark
             }
@@ -360,8 +359,13 @@ struct TimelineView: View {
         let points: [PlotPoint]
         var isSparse = false
         var id: PlotSeries { series }
-        /// Snoring keeps its 0 to 1, so the noise of a quiet stretch never fills the chart as if it were snoring.
-        var scale: PlotScale { PlotScale(points.map(\.value), fixed: series == .snoring ? 0...1 : nil) }
+        /// With heights from 0 to 1. Segments get numbers no other line has, or the chart would join them up.
+        var scaled: [PlotPoint] {
+            // Snoring keeps its 0 to 1, so the noise of a quiet stretch never fills the chart as if it were snoring.
+            let scale = PlotScale(points.map(\.value), fixed: series == .snoring ? 0...1 : nil)
+            let first = (PlotSeries.allCases.firstIndex(of: series) ?? 0) * 1_000_000
+            return points.map { PlotPoint(date: $0.date, value: scale.fraction($0.value), segment: first + $0.segment) }
+        }
     }
 
     private var lines: [Line] {
@@ -421,14 +425,11 @@ struct TimelineView: View {
             if hidden[shows: .sleep] { stageMarks }
             if hidden[shows: .snoring] { episodeMarks }
             ForEach(lines.filter { hidden[shows: $0.series] }) { line in
-                let scale = line.scale, name = line.series.rawValue
-                ForEach(line.points) {
-                    if line.isSparse {
-                        PointMark(x: .value("Time", $0.date), y: .value("Height", scale.fraction($0.value))).foregroundStyle(line.series.color).symbolSize(20)
-                    } else {
-                        LineMark(x: .value("Time", $0.date), y: .value("Height", scale.fraction($0.value)), series: .value("Segment", "\(name) \($0.segment)"))
-                            .foregroundStyle(line.series.color).lineStyle(StrokeStyle(lineWidth: 1))
-                    }
+                if line.isSparse {
+                    PointPlot(line.scaled, x: .value("Time", \.date), y: .value("Height", \.value)).foregroundStyle(line.series.color).symbolSize(20)
+                } else {
+                    LinePlot(line.scaled, x: .value("Time", \.date), y: .value("Height", \.value), series: .value("Segment", \.segment))
+                        .foregroundStyle(line.series.color).lineStyle(StrokeStyle(lineWidth: 1))
                 }
             }
             selectionMark
