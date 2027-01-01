@@ -38,6 +38,8 @@ struct TimelineView: View {
         var heartRate: [PlotPoint] = []
         var respiratoryRate: [PlotPoint] = []
         var variability: [PlotPoint] = []
+        /// Shaded on every chart. From the ring only, because the Watch measures too rarely to show it.
+        var slowCycles: [ClosedRange<Date>] = []
         var thinned = false
     }
 
@@ -89,13 +91,17 @@ struct TimelineView: View {
             } else {
                 Text("Drag across a chart to pick a time, then play it or zoom in on it.").font(.footnote).foregroundStyle(.secondary)
             }
+            if !plots.slowCycles.isEmpty {
+                Text("Red areas are where SpO2 from the ring fell \(SlowCycle.depth.formatted()) or more points at least \(SlowCycle.fewest) times in a row, \(SlowCycle.spacing.lowerBound.formatted()) to \(SlowCycle.spacing.upperBound.formatted()) seconds apart.")
+                    .font(.footnote).foregroundStyle(.secondary)
+            }
             Text("Gray areas weren't recorded." + (plots.thinned ? " Some points are left out to fit; the highest and lowest are kept." : ""))
                 .font(.footnote).foregroundStyle(.secondary)
         }
         .task(id: Key(range: domain, slots: report.slots.count, spo2: spo2.count, heartRate: heartRate.count, respiratoryRate: watch.respiratoryRate.count,
                       variability: watch.variability.count)) {
             let slots = report.slots, domain = domain, breaths = watch.respiratoryRate, variabilityReadings = watch.variability
-            let spo2Readings = spo2, heartRateReadings = heartRate
+            let spo2Readings = spo2, heartRateReadings = heartRate, ringReadings = ring.spo2
             plots = await Task.detached {
                 func thin(_ readings: [Reading], _ gap: TimeInterval) -> ([PlotPoint], Bool) {
                     Thinning.thin(readings, in: domain, buckets: 200, breakAfter: gap)
@@ -105,6 +111,7 @@ struct TimelineView: View {
                 let spo2 = thin(spo2Readings, 30), heartRate = thin(heartRateReadings, 30)
                 let respiratoryRate = thin(breaths, 30), variability = thin(variabilityReadings, 30)
                 return Plots(snoring: snoring.0, level: level.0, spo2: spo2.0, heartRate: heartRate.0, respiratoryRate: respiratoryRate.0, variability: variability.0,
+                             slowCycles: SlowCycle.stretches(in: ringReadings),
                              thinned: snoring.1 || level.1 || spo2.1 || heartRate.1 || respiratoryRate.1 || variability.1)
             }.value
         }
@@ -128,7 +135,7 @@ struct TimelineView: View {
         let y = scale ?? (low - 1)...(high + 1)
         return timed(title) {
             Chart {
-                unrecordedMarks
+                backgroundMarks
                 if showsEpisodes {
                     ForEach(episodes.filter { $0.end > domain.lowerBound && $0.start < domain.upperBound }) {
                         RectangleMark(xStart: .value("Start", max($0.start, domain.lowerBound)), xEnd: .value("End", min($0.end, domain.upperBound)))
@@ -164,7 +171,7 @@ struct TimelineView: View {
         let rows = Array(SleepStage.allCases.filter { stage in stage != .unspecified || watch.sleep.contains { $0.stage == stage } }.reversed())
         return timed("Sleep stage (Apple Watch)") {
             Chart {
-                unrecordedMarks
+                backgroundMarks
                 ForEach(watch.sleep.filter { $0.end > domain.lowerBound && $0.start < domain.upperBound }, id: \.start) { span in
                     let row = Double(rows.firstIndex(of: span.stage) ?? 0)
                     RectangleMark(xStart: .value("Start", max(span.start, domain.lowerBound)), xEnd: .value("End", min(span.end, domain.upperBound)),
@@ -186,7 +193,13 @@ struct TimelineView: View {
         }
     }
 
-    private var unrecordedMarks: some ChartContent {
+    /// Behind everything else on a chart.
+    @ChartContentBuilder private var backgroundMarks: some ChartContent {
+        ForEach(plots.slowCycles.filter { $0.overlaps(domain) }.map { $0.clamped(to: domain) }, id: \.lowerBound) {
+            RectangleMark(xStart: .value("Start", $0.lowerBound), xEnd: .value("End", $0.upperBound))
+                .foregroundStyle(.red.opacity(0.25))
+                .accessibilityLabel("Repeated SpO2 drops")
+        }
         ForEach(unrecorded, id: \.lowerBound) {
             RectangleMark(xStart: .value("Start", $0.lowerBound), xEnd: .value("End", $0.upperBound))
                 .foregroundStyle(.gray.opacity(0.25))

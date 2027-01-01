@@ -1,12 +1,12 @@
 import Foundation
 import HealthKit
 
-struct Reading: Hashable, Sendable {
+struct Reading: Codable, Hashable, Sendable {
     let date: Date
     let value: Double
 }
 
-struct RingData: Sendable {
+struct RingData: Codable, Sendable {
     /// Percent, as recorded.
     var spo2: [Reading] = []
     var heartRate: [Reading] = []
@@ -38,13 +38,19 @@ struct HealthReader: Sendable {
 
     private static let perMinute = HKUnit.count().unitDivided(by: .minute())
 
+    private static let types: Set<HKObjectType> = [
+        HKQuantityType(.oxygenSaturation), HKQuantityType(.heartRate), HKQuantityType(.respiratoryRate),
+        HKQuantityType(.appleSleepingBreathingDisturbances), HKCategoryType(.sleepAnalysis),
+        HKQuantityType(.heartRateVariabilitySDNN), HKQuantityType(.appleSleepingWristTemperature),
+    ]
+
     /// Asks for everything at once, so there's only one permission sheet.
-    private func askToRead() async throws {
-        try await store.requestAuthorization(toShare: [], read: [
-            HKQuantityType(.oxygenSaturation), HKQuantityType(.heartRate), HKQuantityType(.respiratoryRate),
-            HKQuantityType(.appleSleepingBreathingDisturbances), HKCategoryType(.sleepAnalysis),
-            HKQuantityType(.heartRateVariabilitySDNN), HKQuantityType(.appleSleepingWristTemperature),
-        ])
+    private func askToRead() async throws { try await store.requestAuthorization(toShare: [], read: Self.types) }
+
+    /// Whether the permission sheet has been answered, so that reading won't bring it up.
+    func hasAsked() async -> Bool {
+        guard HKHealthStore.isHealthDataAvailable() else { return false }
+        return (try? await store.statusForAuthorizationRequest(toShare: [], read: Self.types)) == .unnecessary
     }
 
     func readRing(_ range: DateInterval) async throws -> RingData {

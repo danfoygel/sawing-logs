@@ -10,7 +10,7 @@ import SwiftUI
 /// `tmp/sample-ready` appears in the app's data container.
 enum SampleNight {
     enum Screen: String {
-        case home, homeNoRing, recording, night, sleep, timeline, timelineEnd, timelineNoRing, nightEnd, episodes, episodesEnd, log, review
+        case home, homeNoRing, recording, night, sleep, timeline, timelineEnd, timelineNoRing, timelineCycles, nightEnd, episodes, episodesEnd, log, review
     }
 
     static let screen = UserDefaults.standard.string(forKey: "sampleScreen").flatMap(Screen.init)
@@ -46,6 +46,9 @@ enum SampleNight {
             spo2 = min(99, max(92, spo2 + (96 - spo2) * 0.05 + random.next(in: -0.5...0.5)))
             heartRate = min(75, max(48, heartRate + (57 - heartRate) * 0.02 + random.next(in: -1...1)))
             let date = range.start.addingTimeInterval(time)
+            // Two stretches of a slow cycle, falling 8 points every 28 seconds.
+            let isCycling = screen == .timelineCycles && ((1500..<2100).contains(n) || (4000..<4300).contains(n))
+            if isCycling { spo2 = 94 - 4 * (1 - cos(2 * .pi * Double(n % 7) / 7)) }
             data.spo2.append(Reading(date: date, value: spo2.rounded()))
             data.heartRate.append(Reading(date: date, value: heartRate.rounded()))
         }
@@ -168,7 +171,7 @@ struct SampleView: View {
                 switch screen {
                 case .home, .homeNoRing, .recording: ContentView(model: model)
                 case .night, .sleep, .nightEnd: NavigationStack { NightView(model: model, night: report.night) }
-                case .timeline, .timelineEnd, .timelineNoRing:
+                case .timeline, .timelineEnd, .timelineNoRing, .timelineCycles:
                     List {
                         let range = DateInterval(start: report.range.lowerBound, end: report.range.upperBound)
                         TimelineView(model: model, report: report, episodes: model.detector.episodes(in: report.slots),

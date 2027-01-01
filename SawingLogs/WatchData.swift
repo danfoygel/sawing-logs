@@ -1,6 +1,6 @@
 import Foundation
 
-enum SleepStage: String, CaseIterable, Sendable {
+enum SleepStage: String, CaseIterable, Codable, Sendable {
     case awake, rem, core, deep
     /// Asleep, with no stage given.
     case unspecified
@@ -16,7 +16,7 @@ enum SleepStage: String, CaseIterable, Sendable {
     }
 }
 
-struct SleepSpan: Hashable, Sendable {
+struct SleepSpan: Codable, Hashable, Sendable {
     let start: Date
     let end: Date
     let stage: SleepStage
@@ -24,7 +24,7 @@ struct SleepSpan: Hashable, Sendable {
 }
 
 /// What Apple Watch saved to Health for a night.
-struct WatchData: Sendable {
+struct WatchData: Codable, Sendable {
     /// In time order, without overlaps, and inside the night.
     var sleep: [SleepSpan] = []
     /// Breaths a minute. Measured only during sleep.
@@ -59,7 +59,7 @@ struct WatchData: Sendable {
 }
 
 /// One value for a whole sleep, in degrees Celsius. Skin temperature differs between people, so the change from usual says more.
-struct WristTemperature: Equatable, Sendable {
+struct WristTemperature: Codable, Equatable, Sendable {
     let value: Double
     /// The average of the nights before. Nil until there are enough, as in the Health app.
     let usual: Double?

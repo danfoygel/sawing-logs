@@ -482,3 +482,62 @@ struct BackupTests {
         #expect(!FileManager.default.fileExists(atPath: folders[2].path))
     }
 }
+
+struct ExportTests {
+    @Test func zipHoldsTheNightAndItsReadingsButTheNightDoesNot() throws {
+        let files = FileManager.default
+        let night = Night(folder: files.temporaryDirectory.appending(path: UUID().uuidString, directoryHint: .isDirectory))
+        try files.createDirectory(at: night.folder, withIntermediateDirectories: true)
+        defer { try? night.delete() }
+        try JSONLines.append(NightEvent(date: at(0), kind: .start, text: "Started"), to: night.eventsURL)
+
+        let ring = RingData(spo2: [Reading(date: at(4), value: 91)], heartRate: [Reading(date: at(4), value: 60)], skipped: 2)
+        let health = HealthExport(start: at(0), end: at(60), timeZone: "GMT", startThreshold: 0.5, ring: ring, watch: nil)
+        let zip = try Data(contentsOf: night.makeExport(health))
+        #expect(zip.starts(with: Data("PK".utf8)))
+        // File names are stored as plain text in a zip.
+        for name in ["events.jsonl", HealthExport.file] { #expect(zip.range(of: Data("\(night.id)/\(name)".utf8)) != nil) }
+        #expect(try files.contentsOfDirectory(atPath: night.folder.path) == ["events.jsonl"])
+        #expect(try files.contentsOfDirectory(atPath: Night.stagingURL.path).isEmpty)
+    }
+
+    @Test func saysWhenReadingsAreMissing() {
+        func summary(_ ring: RingData?) -> String {
+            HealthExport(start: at(0), end: at(60), timeZone: "GMT", startThreshold: 0.5, ring: ring, watch: WatchData()).summary
+        }
+        #expect(summary(nil).contains("couldn't be read"))
+        #expect(summary(RingData()).contains("no ring readings"))
+        #expect(summary(RingData(spo2: [Reading(date: at(0), value: 91)])).contains("1 SpO2"))
+    }
+}
+
+struct SlowCycleTests {
+    /// A reading every 4 seconds: 95, falling by `depth` in the middle of each cycle.
+    private func readings(cycles: Int, every seconds: Int, depth: Double = 6, from start: Double = 0) -> [Reading] {
+        let count = seconds / 4
+        return (0...cycles * count).map { n in
+            let isLow = n % count == count / 2
+            return Reading(date: at(start + Double(n) * 4), value: isLow ? 95 - depth : 95)
+        }
+    }
+
+    @Test func findsDropsThatKeepRepeating() throws {
+        let found = SlowCycle.stretches(in: readings(cycles: 8, every: 24))
+        #expect(found.count == 1)
+        let stretch = try #require(found.first)
+        #expect(stretch.lowerBound == at(8) && stretch.upperBound == at(7 * 24 + 16))
+    }
+
+    @Test func ignoresFewShallowAndSlowDrops() {
+        #expect(SlowCycle.stretches(in: []).isEmpty)
+        #expect(SlowCycle.stretches(in: readings(cycles: 4, every: 24)).isEmpty)
+        #expect(SlowCycle.stretches(in: readings(cycles: 20, every: 24, depth: 3)).isEmpty)
+        #expect(SlowCycle.stretches(in: readings(cycles: 20, every: 80)).isEmpty)
+    }
+
+    @Test func neverJoinsAcrossMissingReadings() {
+        let first = readings(cycles: 4, every: 24), second = readings(cycles: 4, every: 24, from: 4 * 24 + 36)
+        #expect(SlowCycle.drops(in: first + second).count == 8)
+        #expect(SlowCycle.stretches(in: first + second).isEmpty)
+    }
+}
