@@ -7,10 +7,11 @@ import SwiftUI
 ///     xcrun simctl launch <simulator> <bundle ID> -sampleScreen night
 ///
 /// They live in a temporary folder of their own, so real nights are never shown or changed. Once the screen is up,
-/// `tmp/sample-ready` appears in the app's data container.
+/// `tmp/sample-ready` appears in the app's data container. `landscape` and `landscapePicked` turn the app sideways by
+/// themselves, and `-hiddenSeries sleep,loudness` turns series off there.
 enum SampleNight {
     enum Screen: String {
-        case home, homeNoRing, recording, night, sleep, timeline, timelineEnd, timelineNoRing, timelineCycles, timelinePicked, timelinePlaying, nightEnd, nightShared, episodes, episodesEnd, log, review
+        case home, homeNoRing, recording, night, sleep, timeline, timelineEnd, timelineNoRing, timelineCycles, timelinePicked, timelinePlaying, landscape, landscapePicked, nightEnd, nightShared, episodes, episodesEnd, log, review
     }
 
     static let screen = UserDefaults.standard.string(forKey: "sampleScreen").flatMap(Screen.init)
@@ -172,7 +173,7 @@ struct SampleView: View {
             if let report {
                 switch screen {
                 case .home, .homeNoRing, .recording: ContentView(model: model)
-                case .night, .sleep, .nightEnd, .nightShared: NavigationStack { NightView(model: model, night: report.night) }
+                case .night, .sleep, .landscape, .landscapePicked, .nightEnd, .nightShared: NavigationStack { NightView(model: model, night: report.night) }
                 case .timeline, .timelineEnd, .timelineNoRing, .timelineCycles, .timelinePicked, .timelinePlaying:
                     List {
                         let range = DateInterval(start: report.range.lowerBound, end: report.range.upperBound)
@@ -193,7 +194,7 @@ struct SampleView: View {
             let loaded = await Task.detached { NightReport.load(night) }.value
             if screen == .recording { model.showSampleRecording() }
             // These show the night outside ContentView, and it has to count as open to be shared.
-            if [.night, .sleep, .nightEnd, .nightShared].contains(screen) { model.path = [loaded.night] }
+            if [.night, .sleep, .landscape, .landscapePicked, .nightEnd, .nightShared].contains(screen) { model.path = [loaded.night] }
             if screen == .review {
                 var sample = Review(loaded, threshold: 0.5)
                 // One of each answer, after a clip that's still to check, so the list opens at the top.
@@ -204,6 +205,10 @@ struct SampleView: View {
                 // A minute of the timeline with an episode starting in it.
                 position.show(from: loaded.range.lowerBound + 3650, span: 60, in: loaded.range)
                 position.selection = loaded.range.lowerBound + 3655
+            }
+            if screen == .landscape || screen == .landscapePicked {
+                let scene = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first
+                scene?.requestGeometryUpdate(.iOS(interfaceOrientations: .landscapeRight)) { print("Couldn't rotate: \($0)") }
             }
             report = loaded
             // The screens load their own copy of the night and draw the charts after they appear.

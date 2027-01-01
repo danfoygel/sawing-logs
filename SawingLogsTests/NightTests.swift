@@ -335,6 +335,38 @@ struct WatchTests {
     }
 }
 
+struct PlotSeriesTests {
+    @Test func scalesEachLineToItsOwnLowestAndHighest() {
+        let values = [90.0, 94, 98], scale = PlotScale(values)
+        #expect(scale.domain == 89...99)
+        #expect(values.map { (scale.fraction($0) * 10).rounded() } == [1, 5, 9])
+    }
+
+    @Test func steadyReadingsStayInTheMiddle() { #expect(PlotScale([60, 60]).fraction(60) == 0.5) }
+
+    @Test func aFixedScaleIgnoresTheValues() { #expect(PlotScale([0.01, 0.1], fixed: 0...1).fraction(0.1) == 0.1) }
+
+    @Test func picksTheNearestRealReadingButNoneInAGap() {
+        let readings = [0.0, 4, 8, 100].map { Reading(date: at($0), value: $0) }
+        func value(_ time: Double) -> Double? { readings.nearest(to: at(time), within: 30, date: \.date)?.value }
+        #expect(value(-5) == 0 && value(5) == 4 && value(7) == 8 && value(8) == 8 && value(110) == 100)
+        #expect(value(-31) == nil && value(50) == nil && value(131) == nil)
+        #expect([Reading]().nearest(to: at(0), within: 30, date: \.date) == nil)
+    }
+
+    @Test func remembersWhatIsHidden() throws {
+        var hidden = HiddenSeries()
+        #expect(PlotSeries.allCases.allSatisfy { hidden[shows: $0] })
+        hidden[shows: .spo2] = false
+        hidden[shows: .sleep] = false
+        hidden[shows: .sleep] = true
+        let read = try #require(HiddenSeries(rawValue: hidden.rawValue))
+        #expect(read == hidden && !read[shows: .spo2] && read[shows: .sleep])
+        // A name from another version is left out.
+        #expect(try #require(HiddenSeries(rawValue: "gone,spo2")) == hidden)
+    }
+}
+
 struct ThinningTests {
     @Test func keepsTheLowestRealReadingAndGaps() {
         var readings = (0..<5000).map { Reading(date: at(Double($0) * 4), value: 95) }
