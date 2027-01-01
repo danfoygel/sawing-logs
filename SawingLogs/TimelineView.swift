@@ -18,6 +18,30 @@ struct TimelinePosition {
         selection = episode.start
         show(from: episode.start.addingTimeInterval((length - span) / 2), span: span, in: range)
     }
+
+    /// Picks a time by how far across the view it is, from 0 to 1.
+    mutating func pick(at fraction: Double, in range: ClosedRange<Date>) {
+        let view = zoom ?? range
+        selection = view.lowerBound.addingTimeInterval(fraction * view.upperBound.timeIntervalSince(view.lowerBound))
+    }
+
+    /// Moves the view with a finger that has gone `fraction` of its width to the right since the view was `start`.
+    mutating func pan(from start: ClosedRange<Date>, by fraction: Double, in range: ClosedRange<Date>) {
+        let span = start.upperBound.timeIntervalSince(start.lowerBound)
+        show(from: start.lowerBound.addingTimeInterval(-fraction * span), span: span, in: range)
+    }
+
+    /// Zooms with two fingers that are `scale` times as far apart as when the view was `start`. The time that was between
+    /// them stays there: `anchor` is how far across the view it was, and `fraction` how far across the fingers are now.
+    mutating func pinch(from start: ClosedRange<Date>, at anchor: Double, to fraction: Double, scale: Double, in range: ClosedRange<Date>) {
+        let before = start.upperBound.timeIntervalSince(start.lowerBound)
+        // No closer than a minute, unless the view already was.
+        let span = max(before / max(scale, 0.001), min(before, Self.closest))
+        guard span < range.upperBound.timeIntervalSince(range.lowerBound) else { zoom = nil; return }
+        show(from: start.lowerBound.addingTimeInterval(anchor * before - fraction * span), span: span, in: range)
+    }
+
+    static let closest: TimeInterval = 60
 }
 
 /// Snoring, sleep stages, loudness, SpO2, heart rate, respiratory rate and heart rate variability on one shared time axis:
@@ -34,6 +58,11 @@ struct TimelineView: View {
     var isCombined = false
     @AppStorage("hiddenSeries") private var hidden = HiddenSeries()
     @State private var plots = Plots()
+    @State private var touch: TimelineTouch?
+    /// Every chart's time axis, which line up, in `Self.space`.
+    @State private var axis = TimelineAxis()
+
+    private static let space = "timeline"
 
     private struct Plots {
         var snoring: [PlotPoint] = []
@@ -48,7 +77,7 @@ struct TimelineView: View {
     }
 
     private struct Key: Equatable {
-        let range: ClosedRange<Date>
+        let area: Thinning.Area
         let slots: Int, spo2: Int, heartRate: Int, respiratoryRate: Int, variability: Int
     }
 
@@ -61,15 +90,15 @@ struct TimelineView: View {
         Group {
             if isCombined { combined } else { stacked }
         }
-        .task(id: Key(range: domain, slots: report.slots.count, spo2: spo2.count, heartRate: heartRate.count, respiratoryRate: watch.respiratoryRate.count,
+        .coordinateSpace(.named(Self.space))
+        .modifier(TimelinePinch(position: $position, touch: $touch, range: report.range, axis: axis))
+        .task(id: Key(area: area, slots: report.slots.count, spo2: spo2.count, heartRate: heartRate.count, respiratoryRate: watch.respiratoryRate.count,
                       variability: watch.variability.count)) {
-            let slots = report.slots, domain = domain, breaths = watch.respiratoryRate, variabilityReadings = watch.variability
+            let slots = report.slots, area = area, breaths = watch.respiratoryRate, variabilityReadings = watch.variability
             let spo2Readings = spo2, heartRateReadings = heartRate, ringReadings = ring.spo2
-            // The combined chart is about twice as wide.
-            let buckets = isCombined ? 300 : 200
-            plots = await Task.detached {
+            let new = await Task.detached {
                 func thin(_ readings: [Reading], _ gap: TimeInterval) -> ([PlotPoint], Bool) {
-                    Thinning.thin(readings, in: domain, buckets: buckets, breakAfter: gap)
+                    Thinning.thin(readings, in: area.range, buckets: area.buckets, breakAfter: gap)
                 }
                 let snoring = thin(slots.map { Reading(date: $0.start, value: $0.snoring) }, 3)
                 let level = thin(slots.map { Reading(date: $0.start, value: $0.level) }, 3)
@@ -79,24 +108,35 @@ struct TimelineView: View {
                              slowCycles: SlowCycle.stretches(in: ringReadings),
                              thinned: snoring.1 || level.1 || spo2.1 || heartRate.1 || respiratoryRate.1 || variability.1)
             }.value
+            // An older one can finish after a newer one.
+            if !Task.isCancelled { plots = new }
         }
     }
+
+    /// What to work out points for: more than is in view when zoomed in, so moving a little shows what's already there.
+    private var area: Thinning.Area {
+        // The combined chart is about twice as wide.
+        let buckets = isCombined ? 300 : 200
+        return zoom.map { Thinning.Area(around: $0, from: report.range.lowerBound, buckets: buckets) } ?? Thinning.Area(range: report.range, buckets: buckets)
+    }
+
+    private func inView(_ points: [PlotPoint]) -> [PlotPoint] { points.filter { domain.contains($0.date) } }
 
     private var stacked: some View {
         VStack(alignment: .leading, spacing: 12) {
             chart("Snoring confidence", plots.snoring, color: PlotSeries.snoring.color, scale: 0...1, showsEpisodes: true)
             if !watch.sleep.isEmpty { stages }
             chart("Loudness (dBFS, uncalibrated)", plots.level, color: PlotSeries.loudness.color, scale: nil)
-            if !plots.spo2.isEmpty {
+            if has(.spo2) {
                 chart(ring.spo2.isEmpty ? "SpO2 (%, Apple Watch)" : "SpO2 (%)", plots.spo2, color: PlotSeries.spo2.color, scale: nil, isSparse: ring.spo2.isEmpty)
             }
-            if !plots.heartRate.isEmpty {
+            if has(.heartRate) {
                 chart(ring.heartRate.isEmpty ? "Heart rate (bpm, Apple Watch)" : "Heart rate (bpm)", plots.heartRate, color: PlotSeries.heartRate.color, scale: nil, isSparse: ring.heartRate.isEmpty)
             }
-            if !plots.respiratoryRate.isEmpty {
+            if has(.respiratoryRate) {
                 chart("Respiratory rate (breaths/min, Apple Watch)", plots.respiratoryRate, color: PlotSeries.respiratoryRate.color, scale: nil, isSparse: true)
             }
-            if !plots.variability.isEmpty {
+            if has(.variability) {
                 chart("Heart rate variability (SDNN, ms, Apple Watch)", plots.variability, color: PlotSeries.variability.color, scale: nil, isSparse: true)
             }
 
@@ -115,7 +155,8 @@ struct TimelineView: View {
                 }
                 .buttonStyle(.bordered)
             } else {
-                Text("Drag across a chart to pick a time, then play it or zoom in on it.").font(.footnote).foregroundStyle(.secondary)
+                Text(zoom == nil ? "Tap or drag across a chart to pick a time, then play it. Pinch to zoom in."
+                     : "Swipe to move and pinch to zoom. To pick a time, tap a chart, or hold and then drag.").font(.footnote).foregroundStyle(.secondary)
             }
             if !plots.slowCycles.isEmpty {
                 Text("Red areas are where SpO2 from the ring fell \(SlowCycle.depth.formatted()) or more points at least \(SlowCycle.fewest) times in a row, \(SlowCycle.spacing.lowerBound.formatted()) to \(SlowCycle.spacing.upperBound.formatted()) seconds apart.")
@@ -166,7 +207,8 @@ struct TimelineView: View {
     }
 
     private func chart(_ title: String, _ points: [PlotPoint], color: Color, scale: ClosedRange<Double>?, showsEpisodes: Bool = false, isSparse: Bool = false) -> some View {
-        timed(title) {
+        let points = inView(points)
+        return timed(title) {
             Chart {
                 backgroundMarks
                 if showsEpisodes { episodeMarks }
@@ -187,7 +229,8 @@ struct TimelineView: View {
                 // One fixed width, so every chart's time axis lines up with the others.
                 AxisValueLabel {
                     if let value = mark.as(Double.self) {
-                        Text(value.formatted(.number.precision(.fractionLength(0...1)))).font(.caption2.monospacedDigit()).frame(width: 30, alignment: .leading)
+                        // With nothing in view there's no scale.
+                        Text(points.isEmpty && scale == nil ? "" : value.formatted(.number.precision(.fractionLength(0...1)))).font(.caption2.monospacedDigit()).frame(width: 30, alignment: .leading)
                     }
                 }
             } }
@@ -283,6 +326,16 @@ struct TimelineView: View {
         .accessibilityHidden(true)
     }
 
+    private func touches(_ chart: ChartProxy) -> some View {
+        GeometryReader { area in
+            if let plot = chart.plotFrame.map({ area[$0] }), plot.width > 0 {
+                Color.clear
+                    .modifier(TimelineFinger(position: $position, touch: $touch, range: report.range, axis: TimelineAxis(start: plot.minX, width: plot.width)))
+                    .onChange(of: TimelineAxis(start: area.frame(in: .named(Self.space)).minX + plot.minX, width: plot.width), initial: true) { axis = $1 }
+            }
+        }
+    }
+
     /// The title, time axis, selection, playhead and size that every chart shares.
     private func timed(_ title: String, @ViewBuilder chart: () -> some View) -> some View {
         VStack(alignment: .leading, spacing: 2) {
@@ -295,7 +348,7 @@ struct TimelineView: View {
         chart()
             .chartXScale(domain: domain)
             .chartXAxis { AxisMarks(values: .automatic(desiredCount: labels)) { AxisGridLine(); AxisValueLabel(format: span < 300 ? .dateTime.hour().minute().second() : .dateTime.hour().minute()) } }
-            .chartXSelection(value: Binding(get: { selection }, set: { if let new = $0 { position.selection = min(max(new, domain.lowerBound), domain.upperBound) } }))
+            .chartOverlay { touches($0) }
             .chartOverlay { playhead($0) }
     }
 
@@ -312,14 +365,14 @@ struct TimelineView: View {
     }
 
     private var lines: [Line] {
-        [Line(series: .loudness, points: plots.level), Line(series: .snoring, points: plots.snoring),
-         Line(series: .spo2, points: plots.spo2, isSparse: ring.spo2.isEmpty),
-         Line(series: .heartRate, points: plots.heartRate, isSparse: ring.heartRate.isEmpty),
-         Line(series: .respiratoryRate, points: plots.respiratoryRate, isSparse: true),
-         Line(series: .variability, points: plots.variability, isSparse: true)]
+        [Line(series: .loudness, points: inView(plots.level)), Line(series: .snoring, points: inView(plots.snoring)),
+         Line(series: .spo2, points: inView(plots.spo2), isSparse: ring.spo2.isEmpty),
+         Line(series: .heartRate, points: inView(plots.heartRate), isSparse: ring.heartRate.isEmpty),
+         Line(series: .respiratoryRate, points: inView(plots.respiratoryRate), isSparse: true),
+         Line(series: .variability, points: inView(plots.variability), isSparse: true)]
     }
 
-    /// Whether the night has any of it, in view or not, so the buttons stay put when zooming.
+    /// Whether the night has any of it, in view or not, so the buttons and charts stay put when zooming and moving.
     private func has(_ series: PlotSeries) -> Bool {
         switch series {
         case .snoring, .loudness: !report.slots.isEmpty
@@ -342,7 +395,7 @@ struct TimelineView: View {
                     pickedTime(selection)
                     playButton(selection)
                 } else {
-                    Text("Drag across the chart to pick a time.").font(.footnote).foregroundStyle(.secondary)
+                    Text(zoom == nil ? "Tap or drag to pick a time. Pinch to zoom." : "Swipe to move. Tap, or hold and drag, to pick a time.").font(.footnote).foregroundStyle(.secondary)
                 }
                 Spacer()
                 zoomButtons
