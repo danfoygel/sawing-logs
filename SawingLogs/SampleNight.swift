@@ -10,7 +10,7 @@ import SwiftUI
 /// `tmp/sample-ready` appears in the app's data container.
 enum SampleNight {
     enum Screen: String {
-        case home, recording, night, timeline, nightEnd, episodes, episodesEnd, log, review
+        case home, homeNoRing, recording, night, timeline, nightEnd, episodes, episodesEnd, log, review
     }
 
     static let screen = UserDefaults.standard.string(forKey: "sampleScreen").flatMap(Screen.init)
@@ -137,7 +137,7 @@ struct SampleView: View {
         Group {
             if let report {
                 switch screen {
-                case .home, .recording: ContentView(model: model)
+                case .home, .homeNoRing, .recording: ContentView(model: model)
                 case .night, .nightEnd: NavigationStack { NightView(model: model, night: report.night) }
                 case .timeline:
                     List {
