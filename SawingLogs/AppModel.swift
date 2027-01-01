@@ -16,8 +16,10 @@ final class AppModel {
     /// The moment that was asked for, and when the audio playing for it starts.
     private(set) var playing: (anchor: Date, start: Date)?
     var isPlaying: Bool { playing != nil }
-    /// Seconds into what's playing. Not observed, so poll it.
+    /// Seconds into the clip that's playing. Not observed, so poll it.
     var playbackTime: TimeInterval { player?.currentTime ?? 0 }
+    /// The moment being heard, when a stretch of the timeline is playing. Not observed either.
+    var playbackDate: Date? { stretch?.date }
     /// The night that's open. Its zip for sharing, a second copy of the audio, goes when it's closed. Screens pushed
     /// on top of the night's, such as the log, aren't in the path, so they leave the zip alone.
     var path: [Night] = [] {
@@ -33,7 +35,10 @@ final class AppModel {
         didSet { UserDefaults.standard.set(detector.startThreshold, forKey: "startThreshold") }
     }
 
+    /// For short clips.
     @ObservationIgnored private var player: AVAudioPlayer?
+    /// For stretches of any length.
+    @ObservationIgnored private var stretch: StretchPlayer?
     @ObservationIgnored private var playbackEnd: Task<Void, Never>?
     @ObservationIgnored private lazy var recorder = Recorder(chunkSeconds: Self.chunkSeconds) { [weak self] status in
         Task { @MainActor in self?.status = status }
@@ -150,11 +155,31 @@ final class AppModel {
         }
     }
 
+    /// Plays until `end`, or the next gap if that's sooner.
+    func play(_ report: NightReport, from start: Date, to end: Date, volume: Float = 1) {
+        guard !isRunning else { return }
+        stopPlayback()
+        do {
+            let parts = try Clip.parts(of: report.chunks, around: start, from: start, to: end)
+            try AVAudioSession.sharedInstance().setCategory(.playback, mode: .default)
+            try AVAudioSession.sharedInstance().setActive(true)
+            stretch = try StretchPlayer(parts, from: report.night, volume: volume) { [weak self] error in
+                self?.stopPlayback()
+                if let error { self?.message = error.localizedDescription }
+            }
+            playing = (start, parts[0].start)
+        } catch {
+            message = error.localizedDescription
+        }
+    }
+
     func stopPlayback() {
         playbackEnd?.cancel()
-        guard player != nil else { return }
+        guard player != nil || stretch != nil else { return }
         player?.stop()
         player = nil
+        stretch?.stop()
+        stretch = nil
         playing = nil
         try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
     }

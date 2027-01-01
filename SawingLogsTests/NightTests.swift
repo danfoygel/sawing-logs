@@ -347,6 +347,40 @@ struct ThinningTests {
     }
 }
 
+struct StretchTests {
+    private func chunk(_ s: Double, _ length: Double) -> Chunk { Chunk(file: "\(s)", start: at(s), seconds: length) }
+
+    @Test func runsAcrossFilesToTheEndAskedFor() throws {
+        // The first file is padded past the start of the second.
+        let parts = try Clip.parts(of: [chunk(0, 600.04), chunk(600, 600), chunk(1200, 600)], around: at(590), from: at(590), to: at(1230))
+        #expect(parts.map(\.start) == [at(590), at(600), at(1200)])
+        #expect(parts.map(\.end) == [at(600), at(1200), at(1230)])
+    }
+
+    @Test func stopsAtAGap() throws {
+        let chunks = [chunk(0, 600), chunk(600, 600), chunk(1300, 600)]
+        #expect(try Clip.parts(of: chunks, around: at(100), from: at(100), to: at(1900)).last?.end == at(1200))
+        #expect(throws: Clip.Missing.self) { try Clip.parts(of: chunks, around: at(1250), from: at(1250), to: at(1900)) }
+        #expect(throws: Clip.Missing.self) { try Clip.parts(of: chunks, around: at(100), from: at(100), to: at(100)) }
+    }
+
+    @Test func theMomentHeardSkipsWhatIsBetweenFiles() throws {
+        // Half a second apart, which isn't a gap.
+        let parts = try Clip.parts(of: [chunk(0, 600), chunk(600.5, 600)], around: at(590), from: at(590), to: at(1000))
+        #expect(Clip.date(after: -1, in: parts) == at(590))
+        #expect(Clip.date(after: 9, in: parts) == at(599))
+        #expect(Clip.date(after: 10, in: parts) == at(600.5))
+        #expect(Clip.date(after: 5000, in: parts) == at(1000))
+    }
+
+    @Test func goesOnFromTheMomentItStoppedAt() throws {
+        let parts = try Clip.parts(of: [chunk(0, 600), chunk(600, 600)], around: at(590), from: at(590), to: at(1000))
+        #expect(Clip.parts(parts, from: at(595)).map(\.start) == [at(595), at(600)])
+        #expect(Clip.parts(parts, from: at(700)).map(\.start) == [at(700)])
+        #expect(Clip.parts(parts, from: at(1000)).isEmpty)
+    }
+}
+
 /// Uses real files, written the way the recorder writes them.
 struct AudioTests {
     /// Quiet noise, with a tone 60 ms long at each of the given times.

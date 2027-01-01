@@ -80,10 +80,17 @@ struct TimelineView: View {
 
             if let selection {
                 HStack {
-                    Text(selection.formatted(date: .omitted, time: .standard)).monospacedDigit()
+                    if model.isPlaying {
+                        SwiftUI.TimelineView(.animation(minimumInterval: 0.1)) { _ in time(model.playbackDate ?? selection) }
+                            .accessibilityAddTraits(.updatesFrequently)
+                    } else { time(selection) }
                     Spacer()
                     if model.isPlaying { Button("Stop") { model.stopPlayback() } }
-                    else { Button("Play 20 s from here") { model.play(report, around: selection, before: 0, after: 20) } }
+                    else {
+                        // Stops at the edge as it is now, even if the charts are moved meanwhile.
+                        Button("Play") { model.play(report, from: selection, to: domain.upperBound) }
+                            .disabled(selection >= domain.upperBound)
+                    }
                 }
                 .buttonStyle(.bordered)
             } else {
@@ -195,11 +202,33 @@ struct TimelineView: View {
 
     @ChartContentBuilder private var selectionMark: some ChartContent {
         if let selection, domain.contains(selection) {
-            RuleMark(x: .value("Selected", selection)).foregroundStyle(.primary)
+            // Faint while the playhead moves on from it.
+            RuleMark(x: .value("Selected", selection)).foregroundStyle(.primary.opacity(model.isPlaying ? 0.3 : 1))
         }
     }
 
-    /// The title, time axis, selection and size that every chart shares.
+    private func time(_ date: Date) -> some View {
+        Text(date.formatted(date: .omitted, time: .standard)).monospacedDigit()
+    }
+
+    /// Drawn over a chart rather than in it, so the chart isn't drawn again for every step.
+    private func playhead(_ chart: ChartProxy) -> some View {
+        GeometryReader { area in
+            if model.isPlaying, let plot = chart.plotFrame.map({ area[$0] }) {
+                // Steps too small to see, without redrawing more than that takes when hours are in view.
+                SwiftUI.TimelineView(.animation(minimumInterval: min(1, span / 2000))) { _ in
+                    if let date = model.playbackDate, domain.contains(date), let x = chart.position(forX: date) {
+                        Rectangle().fill(.tint).frame(width: 2, height: plot.height)
+                            .offset(x: plot.minX + x - 1, y: plot.minY)
+                    }
+                }
+            }
+        }
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
+    }
+
+    /// The title, time axis, selection, playhead and size that every chart shares.
     private func timed(_ title: String, @ViewBuilder chart: () -> some View) -> some View {
         VStack(alignment: .leading, spacing: 2) {
             Text(title).font(.caption).foregroundStyle(.secondary)
@@ -207,6 +236,7 @@ struct TimelineView: View {
             .chartXScale(domain: domain)
             .chartXAxis { AxisMarks(values: .automatic(desiredCount: 4)) { AxisGridLine(); AxisValueLabel(format: span < 300 ? .dateTime.hour().minute().second() : .dateTime.hour().minute()) } }
             .chartXSelection(value: Binding(get: { selection }, set: { if let new = $0 { position.selection = min(max(new, domain.lowerBound), domain.upperBound) } }))
+            .chartOverlay { playhead($0) }
             .frame(height: 90)
         }
     }
