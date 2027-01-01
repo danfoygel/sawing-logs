@@ -69,6 +69,9 @@ struct NightView: View {
             if review == nil, let data = try? Data(contentsOf: night.reviewURL) { review = try? JSONDecoder().decode(Review.self, from: data) }
             await loadRing(loaded)
             await loadWatch(loaded)
+            #if DEBUG
+            if SampleNight.screen == .nightShared { prepareExport(loaded) }
+            #endif
         }
         // A zip is a snapshot of the night, so new results or hidden episodes make it stale.
         .onChange(of: [model.revision, hiddenRevision]) { export = nil }

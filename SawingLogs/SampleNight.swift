@@ -10,7 +10,7 @@ import SwiftUI
 /// `tmp/sample-ready` appears in the app's data container.
 enum SampleNight {
     enum Screen: String {
-        case home, homeNoRing, recording, night, sleep, timeline, timelineEnd, timelineNoRing, timelineCycles, timelinePicked, timelinePlaying, nightEnd, episodes, episodesEnd, log, review
+        case home, homeNoRing, recording, night, sleep, timeline, timelineEnd, timelineNoRing, timelineCycles, timelinePicked, timelinePlaying, nightEnd, nightShared, episodes, episodesEnd, log, review
     }
 
     static let screen = UserDefaults.standard.string(forKey: "sampleScreen").flatMap(Screen.init)
@@ -170,7 +170,7 @@ struct SampleView: View {
             if let report {
                 switch screen {
                 case .home, .homeNoRing, .recording: ContentView(model: model)
-                case .night, .sleep, .nightEnd: NavigationStack { NightView(model: model, night: report.night) }
+                case .night, .sleep, .nightEnd, .nightShared: NavigationStack { NightView(model: model, night: report.night) }
                 case .timeline, .timelineEnd, .timelineNoRing, .timelineCycles, .timelinePicked, .timelinePlaying:
                     List {
                         let range = DateInterval(start: report.range.lowerBound, end: report.range.upperBound)
@@ -191,7 +191,7 @@ struct SampleView: View {
             let loaded = await Task.detached { NightReport.load(night) }.value
             if screen == .recording { model.showSampleRecording() }
             // These show the night outside ContentView, and it has to count as open to be shared.
-            if screen == .night || screen == .sleep || screen == .nightEnd { model.path = [loaded.night] }
+            if [.night, .sleep, .nightEnd, .nightShared].contains(screen) { model.path = [loaded.night] }
             if screen == .review {
                 var sample = Review(loaded, threshold: 0.5)
                 // One of each answer, after a clip that's still to check, so the list opens at the top.
@@ -206,7 +206,12 @@ struct SampleView: View {
             report = loaded
             // The screens load their own copy of the night and draw the charts after they appear.
             try? await Task.sleep(for: .seconds(3))
-            if [.sleep, .timelineEnd, .timelinePicked, .timelinePlaying, .nightEnd, .episodesEnd].contains(screen) {
+            if screen == .nightShared {
+                // NightView makes the zip by itself on this screen. Give up after 30 seconds, so a failure shows as it is.
+                for _ in 0..<60 where !FileManager.default.fileExists(atPath: loaded.night.exportURL.path) { try? await Task.sleep(for: .seconds(0.5)) }
+                try? await Task.sleep(for: .seconds(0.5))
+            }
+            if [.sleep, .timelineEnd, .timelinePicked, .timelinePlaying, .nightEnd, .nightShared, .episodesEnd].contains(screen) {
                 // Rows get their real heights only as they appear, so the first scroll can fall short.
                 for _ in 0..<3 {
                     // Sleep is the section after the summary.
