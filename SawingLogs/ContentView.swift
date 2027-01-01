@@ -15,6 +15,11 @@ struct ContentView: View {
             .onChange(of: scenePhase == .active && !model.isRunning && model.path.isEmpty, initial: true) { _, isShowing in
                 if isShowing { model.ring.start() } else { model.ring.stop() }
             }
+            #if DEBUG
+            .task(id: scenePhase == .active && !model.isRunning) {
+                if scenePhase == .active, !model.isRunning { await HealthFiles.keepSaved(threshold: model.detector.startThreshold) }
+            }
+            #endif
             .reportsBugs()
             .navigationDestination(for: Night.self) { NightView(model: model, night: $0) }
             .alert("Problem", isPresented: Binding(get: { model.message != nil }, set: { if !$0 { model.message = nil } })) {

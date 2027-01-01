@@ -75,6 +75,7 @@ struct Night: Identifiable, Hashable, Sendable {
 
     /// Removes zips and clips left by an earlier launch. Only the top of `tmp`: the sample nights are in a folder.
     static func removeTemporaryCopies() {
+        try? FileManager.default.removeItem(at: stagingURL)
         let files = (try? FileManager.default.contentsOfDirectory(at: .temporaryDirectory, includingPropertiesForKeys: nil)) ?? []
         for file in files where file.pathExtension == "zip" || file.lastPathComponent == clipURL.lastPathComponent {
             try? FileManager.default.removeItem(at: file)
@@ -83,6 +84,7 @@ struct Night: Identifiable, Hashable, Sendable {
 
     func delete() throws {
         try? FileManager.default.removeItem(at: exportURL)
+        try? FileManager.default.removeItem(at: healthURL)
         try? FileManager.default.removeItem(at: Self.clipURL)
         try FileManager.default.removeItem(at: folder)
     }

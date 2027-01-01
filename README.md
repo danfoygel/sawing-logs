@@ -13,13 +13,15 @@ An iPhone app that records the night, finds the snoring, and shows it on one tim
 - Sums up the night in a grid with one square for every 5 minutes, colored by how much of that time was snoring.
 - Shows how long you spent in each sleep stage and how much of it was snoring, with the Watch's breathing disturbances result, respiratory rate, heart rate variability and wrist temperature.
 - Shows snoring, sleep stages, loudness, SpO2, heart rate, respiratory rate and heart rate variability on a shared time axis. Drag across it to pick a moment, and play from there to the end of what's in view.
+- Shades the timeline red where the ring's SpO2 fell 4 or more points at least 5 times in a row, 10 to 60 seconds apart. That describes the readings, not their cause.
 - Lists every snoring episode with its waveform, colored by confidence, to play, find on the timeline or hide. Sorts them by time, duration, confidence or loudness, and marks those with a steady rhythm.
 - Marks every gap in the recording, with a reason if one is known.
+- Shares a whole night as one zip: audio, logs, results and Health readings, to [analyze on a computer](#analyze-a-night-on-a-computer).
 - Estimates its own accuracy with a listening check: a list of short clips with their waveforms and confidence, to mark as snoring or not. The confidence needed to count as snoring is set there.
 
 ## Privacy
 
-Everything stays on the phone unless you share a night or send a bug report yourself. The app has no analytics or cloud sync, and its recordings are excluded from device backups. Only Debug builds have any network code, for [bug reports](#bug-reports). It reads Health data and never writes any. It uses Bluetooth only to look for the ring, and never connects to it. A bedroom recording can pick up other people, so tell anyone who shares the room.
+Everything stays on the phone unless you share a night, copy it to your Mac or send a bug report yourself. The app has no analytics or cloud sync, and its recordings are excluded from device backups. Only Debug builds have any network code, for [bug reports](#bug-reports). It reads Health data and never writes any. Debug builds keep a copy of each night's readings in the app's cache, for [copying to the Mac](#analyze-a-night-on-a-computer); it isn't backed up, and goes when the night is deleted. It uses Bluetooth only to look for the ring, and never connects to it. A bedroom recording can pick up other people, so tell anyone who shares the room.
 
 ## Build
 
@@ -33,6 +35,33 @@ The project uses a private package, [BugFiler](https://github.com/danfoygel/bugf
 SpO2 and heart rate are read from the overnight series that the ViHealth app saves to Apple Health. Everything else works without a ring.
 
 Sleep stages, respiratory rate, breathing disturbances, heart rate variability and wrist temperature are read from what Apple Watch saves to Apple Health when it's worn to bed with sleep tracking on. They appear after the Watch has synced, which can be some time after waking up. Breathing disturbances needs a Series 9, Ultra 2, SE 3 or later. Wrist temperature is compared with the average of the 30 days before, once there are 5 nights. The Watch's heart rate and SpO2 are used only on nights with none from the ring, because it measures them far less often.
+
+## Analyze a night on a computer
+
+With a Debug build on an iPhone paired with the Mac, this copies every night to `~/Dev/sawing-logs-nights`, with nothing to tap:
+
+```bash
+scripts/pull-nights.py
+```
+
+It opens the app to save fresh Health readings, which needs the iPhone unlocked. When it's locked, you get the ones saved last, or add `--wait 30` to wait up to 30 minutes for it to be unlocked. Nights deleted on the iPhone stay on the Mac until you delete them there.
+
+Then `scripts/analyze-night.py FOLDER` counts drops in SpO2 and measures how sound, SpO2 and heart rate move together, for each half hour. It needs Python with numpy and scipy.
+
+With any build, tap **Prepare to share** at the bottom of a night, then **Share night**, and AirDrop the zip to the Mac.
+
+Either way, keep the files out of this repository: they're bedroom audio and health data. Each night has:
+
+| File | What it holds |
+|---|---|
+| `health.json` | SpO2, heart rate and the rest of the Health data shown for the night, from the ring and the Watch. `ring` or `watch` is missing if Health couldn't be read. |
+| `part-….aac` | The audio, in 10-minute files |
+| `chunks.jsonl` | When each audio file starts |
+| `part-….windows.json` | Snoring confidence, other sounds and loudness for every 3-second window, with its offset in seconds from the start of that file |
+| `events.jsonl` | The night's log |
+| `review.json`, `hidden.json` | Your listening check and hidden episodes, if any |
+
+Dates in `health.json`, `chunks.jsonl` and `events.jsonl` are in milliseconds since 1970. The ring keeps its own clock, so its readings can be offset from the audio. Copying the night's folder with Finder over a cable also works, but leaves out `health.json`.
 
 ## Bug reports
 

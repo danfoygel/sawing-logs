@@ -11,6 +11,8 @@ struct NightView: View {
     @State private var review: Review?
     @State private var confirmingDelete = false
     @State private var export: URL?
+    @State private var exportSummary = ""
+    @State private var isExporting = false
     /// Goes up when hiding episodes changes the night's folder.
     @State private var hiddenRevision = 0
     @State private var position = TimelinePosition()
@@ -43,8 +45,12 @@ struct NightView: View {
                 gaps(report)
                 Section {
                     NavigationLink("Log") { LogView(events: report.events) }
-                    if let export { ShareLink("Share night (audio and logs)", item: export) }
-                    else { Button("Prepare to share") { prepareExport() } }
+                    if let export {
+                        ShareLink("Share night (audio, logs and Health readings)", item: export)
+                        Text(exportSummary).font(.footnote).foregroundStyle(.secondary)
+                    } else {
+                        Button(isExporting ? "Preparing…" : "Prepare to share") { prepareExport(report) }.disabled(isExporting)
+                    }
                     Button("Delete this night", role: .destructive) { confirmingDelete = true }
                         .confirmationDialog("Delete this night's audio, logs and results?", isPresented: $confirmingDelete, titleVisibility: .visible) {
                             Button("Delete", role: .destructive) { model.delete(night); dismiss() }
@@ -63,9 +69,13 @@ struct NightView: View {
             if review == nil, let data = try? Data(contentsOf: night.reviewURL) { review = try? JSONDecoder().decode(Review.self, from: data) }
             await loadRing(loaded)
             await loadWatch(loaded)
+            #if DEBUG
+            if SampleNight.screen == .nightShared { prepareExport(loaded) }
+            #endif
         }
         // A zip is a snapshot of the night, so new results or hidden episodes make it stale.
         .onChange(of: [model.revision, hiddenRevision]) { export = nil }
+        .onChange(of: model.detector) { export = nil }
         .onDisappear { model.stopPlayback() }
     }
 
@@ -176,28 +186,22 @@ struct NightView: View {
         }
     }
 
-    private func prepareExport() {
-        let revision = [model.revision, hiddenRevision]
+    private func prepareExport(_ report: NightReport) {
+        let revision = [model.revision, hiddenRevision], threshold = model.detector.startThreshold
+        isExporting = true
         Task {
+            defer { isExporting = false }
+            // Read again, because the ring or the Watch may have synced since the night was opened.
+            let range = DateInterval(start: report.range.lowerBound, end: report.range.upperBound)
+            let health = HealthExport(start: range.start, end: range.end, timeZone: TimeZone.current.identifier, startThreshold: threshold,
+                                      ring: try? await HealthReader().readRing(range), watch: try? await HealthReader().readWatch(range))
             do {
-                let zip = try await Task.detached {
-                    var output: Result<URL, Error> = .failure(CocoaError(.fileWriteUnknown))
-                    var coordination: NSError?
-                    // Reading a folder "for uploading" hands back a temporary zip of it.
-                    NSFileCoordinator().coordinate(readingItemAt: night.folder, options: .forUploading, error: &coordination) { zip in
-                        output = Result {
-                            let target = night.exportURL
-                            try? FileManager.default.removeItem(at: target)
-                            try FileManager.default.copyItem(at: zip, to: target)
-                            return target
-                        }
-                    }
-                    if let coordination { throw coordination }
-                    return try output.get()
-                }.value
+                let zip = try await Task.detached { try night.makeExport(health) }.value
                 // The night may have been closed, or have changed, while the zip was being made.
-                if model.path.contains(night), revision == [model.revision, hiddenRevision] { export = zip }
-                else { try? FileManager.default.removeItem(at: zip) }
+                if model.path.contains(night), revision == [model.revision, hiddenRevision], threshold == model.detector.startThreshold {
+                    export = zip
+                    exportSummary = health.summary
+                } else { try? FileManager.default.removeItem(at: zip) }
             } catch { model.message = error.localizedDescription }
         }
     }

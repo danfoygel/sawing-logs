@@ -62,7 +62,7 @@ Sensitive areas: `.github/`; and in `project.yml`, permissions, entitlements, ba
 - Screenshots: `-sampleScreen` opens a screen with made-up nights (`SawingLogs/SampleNight.swift`, Debug only): `home`,
   `homeNoRing` (the O2Ring isn't found),
   `recording`, `night` (the summary), `sleep` (Apple Watch's section), `timeline` (the charts), `timelineEnd` (the
-  last charts), `timelineNoRing` (Apple Watch's readings in place of the ring's), `nightEnd` (the last sections),
+  last charts), `timelineNoRing` (Apple Watch's readings in place of the ring's), `timelineCycles` (red areas), `nightEnd` (the last sections), `nightShared` (the same, ready to share),
   `episodes`, `episodesEnd` (its last rows and the note), `log` or `review`. No permission prompts. The app writes `tmp/sample-ready` once the screen is up. After `verify`:
 
   ```bash
