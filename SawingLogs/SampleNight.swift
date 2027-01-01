@@ -10,7 +10,7 @@ import SwiftUI
 /// `tmp/sample-ready` appears in the app's data container.
 enum SampleNight {
     enum Screen: String {
-        case home, homeNoRing, recording, night, sleep, timeline, timelineEnd, timelineNoRing, timelineCycles, nightEnd, episodes, episodesEnd, log, review
+        case home, homeNoRing, recording, night, sleep, timeline, timelineEnd, timelineNoRing, timelineCycles, timelinePicked, timelinePlaying, nightEnd, episodes, episodesEnd, log, review
     }
 
     static let screen = UserDefaults.standard.string(forKey: "sampleScreen").flatMap(Screen.init)
@@ -171,7 +171,7 @@ struct SampleView: View {
                 switch screen {
                 case .home, .homeNoRing, .recording: ContentView(model: model)
                 case .night, .sleep, .nightEnd: NavigationStack { NightView(model: model, night: report.night) }
-                case .timeline, .timelineEnd, .timelineNoRing, .timelineCycles:
+                case .timeline, .timelineEnd, .timelineNoRing, .timelineCycles, .timelinePicked, .timelinePlaying:
                     List {
                         let range = DateInterval(start: report.range.lowerBound, end: report.range.upperBound)
                         TimelineView(model: model, report: report, episodes: model.detector.episodes(in: report.slots),
@@ -198,16 +198,26 @@ struct SampleView: View {
                 for (index, answer) in [Review.Answer.snore, .notSnore, .unsure].enumerated() { sample.items[index + 1].answer = answer }
                 review = sample
             }
+            if screen == .timelinePicked || screen == .timelinePlaying {
+                // A minute of the timeline with an episode starting in it.
+                position.show(from: loaded.range.lowerBound + 3650, span: 60, in: loaded.range)
+                position.selection = loaded.range.lowerBound + 3655
+            }
             report = loaded
             // The screens load their own copy of the night and draw the charts after they appear.
             try? await Task.sleep(for: .seconds(3))
-            if [.sleep, .timelineEnd, .nightEnd, .episodesEnd].contains(screen) {
+            if [.sleep, .timelineEnd, .timelinePicked, .timelinePlaying, .nightEnd, .episodesEnd].contains(screen) {
                 // Rows get their real heights only as they appear, so the first scroll can fall short.
                 for _ in 0..<3 {
                     // Sleep is the section after the summary.
                     if screen == .sleep { scroll(toSection: 1) } else { scrollToEnd() }
                     try? await Task.sleep(for: .seconds(0.5))
                 }
+            }
+            if screen == .timelinePlaying, let start = position.selection, let end = position.zoom?.upperBound {
+                // Silently, and for longer than a clip lasts.
+                model.play(loaded, from: start, to: end, volume: 0)
+                while let date = model.playbackDate, date < start + 30 { try? await Task.sleep(for: .seconds(0.05)) }
             }
             try? Data().write(to: SampleNight.readyURL)
         }
