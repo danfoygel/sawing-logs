@@ -1,4 +1,5 @@
 import AVFAudio
+import MediaPlayer
 
 /// Plays a stretch of a night straight from its files. Only two are queued at a time and they're read as they play, so
 /// hours take no more memory than seconds.
@@ -15,6 +16,7 @@ final class StretchPlayer {
     private var node = AVAudioPlayerNode()
     private var observers: [NSObjectProtocol] = []
     private var configurationObserver: NSObjectProtocol?
+    private var output: AVAudioSession.Port?
     /// Tells this engine's callbacks from those of one that was replaced.
     private var run = 0
     private var next = 0
@@ -31,6 +33,7 @@ final class StretchPlayer {
         lastKnown = (first.start, .now)
         do { try begin() } catch { stop(); throw error }
         observeSession()
+        addControls()
     }
 
     /// The moment of the night being heard.
@@ -46,6 +49,7 @@ final class StretchPlayer {
         run += 1
         observers.forEach(NotificationCenter.default.removeObserver)
         observers = []
+        removeControls()
         endEngine()
     }
 
@@ -70,6 +74,7 @@ final class StretchPlayer {
         }
         try engine.start()
         try node.playAudio()
+        output = Self.currentOutput
         lastKnown = (parts[0].start, .now)
     }
 
@@ -113,6 +118,8 @@ final class StretchPlayer {
     private func outputChanged(_ run: Int) {
         // It can also be posted for a change that didn't stop the engine.
         guard run == self.run, !engine.isRunning else { return }
+        // Headphones were unplugged, and this came before the news of that.
+        if Self.currentOutput == .builtInSpeaker, output != .builtInSpeaker { return finish(nil) }
         // Nothing asks for `date` while the screen is off, so it can be old.
         let (date, at) = lastKnown, passed = (ContinuousClock.now - at) / .seconds(1)
         endEngine()
@@ -125,7 +132,7 @@ final class StretchPlayer {
         func on(_ name: Notification.Name, isEnd: @escaping @Sendable (Notification) -> Bool = { _ in true }) {
             observers.append(NotificationCenter.default.addObserver(forName: name, object: nil, queue: nil) { [weak self] note in
                 guard isEnd(note) else { return }
-                Task { @MainActor in self?.sessionEnded() }
+                Task { @MainActor in self?.stoppedFromOutside() }
             })
         }
         on(AVAudioSession.didBecomeInactiveNotification) {
@@ -138,7 +145,32 @@ final class StretchPlayer {
         on(AVAudioSession.mediaServicesWereResetNotification)
     }
 
-    private func sessionEnded() {
+    private static var currentOutput: AVAudioSession.Port? { AVAudioSession.sharedInstance().currentRoute.outputs.first?.portType }
+
+    /// It can play for hours and goes on when the phone is locked, so the lock screen and headphones can stop it too.
+    private func addControls() {
+        for command in Self.stopCommands {
+            command.addTarget { @Sendable [weak self] _ in
+                Task { @MainActor in self?.stoppedFromOutside() }
+                return .success
+            }
+        }
+        // The controls are shown only for something with a title.
+        MPNowPlayingInfoCenter.default().nowPlayingInfo = [MPMediaItemPropertyTitle: "Sawing Logs", MPNowPlayingInfoPropertyPlaybackRate: 1.0]
+    }
+
+    private func removeControls() {
+        for command in Self.stopCommands { command.removeTarget(nil) }
+        MPNowPlayingInfoCenter.default().nowPlayingInfo = nil
+    }
+
+    private static var stopCommands: [MPRemoteCommand] {
+        let center = MPRemoteCommandCenter.shared()
+        return [center.pauseCommand, center.stopCommand, center.togglePlayPauseCommand]
+    }
+
+    /// Someone or something outside the app stopped it.
+    private func stoppedFromOutside() {
         // Stopped already, with this still on its way.
         guard !observers.isEmpty else { return }
         finish(nil)
