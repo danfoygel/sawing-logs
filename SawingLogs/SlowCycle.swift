@@ -7,10 +7,12 @@ enum SlowCycle {
     static let depth = 4.0
     /// Points it must then recover, so a wobble on the way down isn't counted as two drops.
     static let recovery = 3.0
-    /// Seconds from one low to the next.
-    static let spacing = 10.0...60.0
-    /// Fewer in a row could be chance.
-    static let fewest = 5
+    /// Seconds from one low to the next. Narrow, because drops that come at uneven times aren't a cycle.
+    static let spacing = 16.0...30.0
+    /// Fewer in a row often happens by chance: the same drops in a shuffled order would be marked too.
+    static let fewest = 10
+    /// Seconds a fall can take to start after the last high.
+    static let slowestFall: TimeInterval = 60
     /// A longer break between readings ends a stretch.
     static let longestBreak: TimeInterval = 30
 
@@ -40,8 +42,8 @@ enum SlowCycle {
                     high = reading
                     low = nil
                 }
-            } else if reading.value >= top.value || reading.date.timeIntervalSince(top.date) > spacing.upperBound {
-                // A fall slower than the cycle isn't part of it.
+            } else if reading.value >= top.value || reading.date.timeIntervalSince(top.date) > slowestFall {
+                // A slow drift down isn't a drop.
                 high = reading
             } else if top.value - reading.value >= depth { low = reading }
         }

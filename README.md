@@ -13,7 +13,7 @@ An iPhone app that records the night, finds the snoring, and shows it on one tim
 - Sums up the night in a grid with one square for every 5 minutes, colored by how much of that time was snoring.
 - Shows how long you spent in each sleep stage and how much of it was snoring, with the Watch's breathing disturbances result, respiratory rate, heart rate variability and wrist temperature.
 - Shows snoring, sleep stages, loudness, SpO2, heart rate, respiratory rate and heart rate variability on a shared time axis. Drag across it to pick a moment, and play from there to the end of what's in view.
-- Shades the timeline red where the ring's SpO2 fell 4 or more points at least 5 times in a row, 10 to 60 seconds apart. That describes the readings, not their cause.
+- Shades the timeline red where the ring's SpO2 fell 4 or more points at least 10 times in a row, at a steady 16 to 30 seconds apart. That describes the readings, not their cause.
 - Lists every snoring episode with its waveform, colored by confidence, to play, find on the timeline or hide. Sorts them by time, duration, confidence or loudness, and marks those with a steady rhythm.
 - Marks every gap in the recording, with a reason if one is known.
 - Shares a whole night as one zip: audio, logs, results and Health readings, to [analyze on a computer](#analyze-a-night-on-a-computer).

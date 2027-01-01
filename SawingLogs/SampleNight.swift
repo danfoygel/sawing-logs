@@ -49,6 +49,8 @@ enum SampleNight {
             // Two stretches of a slow cycle, falling 8 points every 28 seconds.
             let isCycling = screen == .timelineCycles && ((1500..<2100).contains(n) || (4000..<4300).contains(n))
             if isCycling { spo2 = 94 - 4 * (1 - cos(2 * .pi * Double(n % 7) / 7)) }
+            // Then drops at uneven times, 12 to 40 seconds apart, which aren't a cycle.
+            if screen == .timelineCycles, (5000..<5400).contains(n) { spo2 = [0, 3, 12, 17, 27, 31, 39, 42].contains(n % 48) ? 88 : 95 }
             data.spo2.append(Reading(date: date, value: spo2.rounded()))
             data.heartRate.append(Reading(date: date, value: heartRate.rounded()))
         }

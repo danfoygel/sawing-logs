@@ -565,22 +565,31 @@ struct SlowCycleTests {
     }
 
     @Test func findsDropsThatKeepRepeating() throws {
-        let found = SlowCycle.stretches(in: readings(cycles: 8, every: 24))
+        let found = SlowCycle.stretches(in: readings(cycles: 12, every: 24))
         #expect(found.count == 1)
         let stretch = try #require(found.first)
-        #expect(stretch.lowerBound == at(8) && stretch.upperBound == at(7 * 24 + 16))
+        #expect(stretch.lowerBound == at(8) && stretch.upperBound == at(11 * 24 + 16))
     }
 
     @Test func ignoresFewShallowAndSlowDrops() {
         #expect(SlowCycle.stretches(in: []).isEmpty)
-        #expect(SlowCycle.stretches(in: readings(cycles: 4, every: 24)).isEmpty)
+        #expect(SlowCycle.stretches(in: readings(cycles: 9, every: 24)).isEmpty)
         #expect(SlowCycle.stretches(in: readings(cycles: 20, every: 24, depth: 3)).isEmpty)
-        #expect(SlowCycle.stretches(in: readings(cycles: 20, every: 80)).isEmpty)
+        #expect(SlowCycle.stretches(in: readings(cycles: 20, every: 40)).isEmpty)
+    }
+
+    @Test func ignoresDropsAtUnevenTimes() {
+        // About 24 seconds apart on average, but without a steady pace.
+        var values: [Double] = []
+        for count in Array(repeating: [3, 9, 5, 10, 4, 8, 3, 6], count: 4).joined() { values += [89] + Array(repeating: 95, count: count - 1) }
+        let uneven = values.enumerated().map { Reading(date: at(Double($0.offset) * 4), value: $0.element) }
+        #expect(SlowCycle.drops(in: uneven).count > 25)
+        #expect(SlowCycle.stretches(in: uneven).isEmpty)
     }
 
     @Test func neverJoinsAcrossMissingReadings() {
-        let first = readings(cycles: 4, every: 24), second = readings(cycles: 4, every: 24, from: 4 * 24 + 36)
-        #expect(SlowCycle.drops(in: first + second).count == 8)
+        let first = readings(cycles: 9, every: 24), second = readings(cycles: 9, every: 24, from: 9 * 24 + 36)
+        #expect(SlowCycle.drops(in: first + second).count == 18)
         #expect(SlowCycle.stretches(in: first + second).isEmpty)
     }
 }
