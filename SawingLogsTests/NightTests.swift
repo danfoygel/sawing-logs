@@ -297,6 +297,44 @@ struct ReviewTests {
     }
 }
 
+struct WatchTests {
+    private func span(_ start: Double, _ end: Double, _ stage: SleepStage) -> SleepSpan { SleepSpan(start: at(start), end: at(end), stage: stage) }
+    private func slots(from start: Double, count: Int, snoring: Bool) -> [Slot] {
+        (0..<count).map { Slot(start: at(start + Double($0) * 1.5), snoring: snoring ? 0.9 : 0, level: -30) }
+    }
+
+    @Test func staysInsideTheNightAndCountsNoTimeTwice() {
+        let tidy = WatchData.tidy([span(500, 900, .rem), span(-100, 300, .core), span(200, 600, .deep), span(250, 280, .awake), span(2000, 2100, .core)],
+                                  in: DateInterval(start: at(0), end: at(800)))
+        #expect(tidy == [span(0, 300, .core), span(300, 600, .deep), span(600, 800, .rem)])
+        #expect(WatchData(sleep: tidy).asleep == 800)
+    }
+
+    @Test func snoringGoesToTheStageItHappenedIn() {
+        // Snoring through 300 s of deep sleep and the first half of 600 s of REM. Nothing was recorded in core.
+        let sleep = [span(0, 300, .deep), span(300, 900, .rem), span(1000, 1600, .core)]
+        let audio = slots(from: 0, count: 400, snoring: true) + slots(from: 600, count: 200, snoring: false) + slots(from: 900, count: 60, snoring: true)
+        let found = StageSnoring.all(sleep: sleep, slots: audio, detector: Detector())
+        #expect(found == [StageSnoring(stage: .rem, seconds: 600, recorded: 600, snoring: 300),
+                          StageSnoring(stage: .core, seconds: 600), StageSnoring(stage: .deep, seconds: 300, recorded: 300, snoring: 300)])
+        #expect(found.map(\.share) == [0.5, nil, 1])
+    }
+
+    @Test func wristTemperatureIsComparedOnlyAfterEnoughNights() {
+        let us = Locale(identifier: "en_US")
+        let usual = [35.0, 35, 35, 35, 35]
+        #expect(WristTemperature(value: 35.5, earlier: Array(usual.dropLast())).text(unit: .celsius, locale: us) == "35.5°C")
+        #expect(WristTemperature(value: 35.5, earlier: usual).text(unit: .celsius, locale: us) == "35.5°C (+0.5 from usual)")
+        // A change converts by scale only, without Fahrenheit's 32.
+        #expect(WristTemperature(value: 34.5, earlier: usual).text(unit: .fahrenheit, locale: us) == "94.1°F (-0.9 from usual)")
+        #expect(WristTemperature(value: 35.01, earlier: usual).text(unit: .celsius, locale: us) == "35.0°C (same as usual)")
+    }
+
+    @Test func timeInBedIsNotAStage() {
+        #expect((0...6).map(SleepStage.init(health:)) == [nil, .unspecified, .awake, .core, .deep, .rem, nil])
+    }
+}
+
 struct ThinningTests {
     @Test func keepsTheLowestRealReadingAndGaps() {
         var readings = (0..<5000).map { Reading(date: at(Double($0) * 4), value: 95) }

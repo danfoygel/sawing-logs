@@ -25,7 +25,7 @@
 	<key>NSBluetoothAlwaysUsageDescription</key>
 	<string>Checks whether your O2Ring is nearby or connected before you start a night. It never connects to the ring.</string>
 	<key>NSHealthShareUsageDescription</key>
-	<string>Shows the oxygen and heart rate readings ViHealth saved next to your snoring. Your data stays on this iPhone.</string>
+	<string>Shows your sleep stages, breathing, oxygen, heart rate and wrist temperature from Apple Watch and ViHealth next to your snoring. Your data stays on this iPhone.</string>
 	<key>NSMicrophoneUsageDescription</key>
 	<string>Records sound overnight to find snoring. Recordings stay on this iPhone unless you copy them.</string>
 	<key>UIBackgroundModes</key>

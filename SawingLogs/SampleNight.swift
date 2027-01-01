@@ -10,7 +10,7 @@ import SwiftUI
 /// `tmp/sample-ready` appears in the app's data container.
 enum SampleNight {
     enum Screen: String {
-        case home, homeNoRing, recording, night, timeline, nightEnd, episodes, episodesEnd, log, review
+        case home, homeNoRing, recording, night, sleep, timeline, timelineEnd, timelineNoRing, nightEnd, episodes, episodesEnd, log, review
     }
 
     static let screen = UserDefaults.standard.string(forKey: "sampleScreen").flatMap(Screen.init)
@@ -39,6 +39,7 @@ enum SampleNight {
 
     /// Readings every 4 seconds, with a minute of lost contact.
     static func ring(in range: DateInterval) -> RingData {
+        if screen == .timelineNoRing { return RingData() }
         var random = Random(seed: 7), data = RingData(), spo2 = 96.0, heartRate = 57.0
         for (n, time) in stride(from: 0, to: range.duration, by: 4).enumerated() {
             if (3000..<3015).contains(n) { data.skipped += 1; continue }
@@ -48,6 +49,34 @@ enum SampleNight {
             data.spo2.append(Reading(date: date, value: spo2.rounded()))
             data.heartRate.append(Reading(date: date, value: heartRate.rounded()))
         }
+        return data
+    }
+
+    /// Sleep from 40 minutes in, in 90-minute cycles that get less deep and more REM.
+    static func watch(in range: DateInterval) -> WatchData {
+        var random = Random(seed: 11), data = WatchData(), date = range.start + 2400
+        for cycle in 0..<4 {
+            let n = Double(cycle)
+            for (stage, minutes) in [(SleepStage.core, 20.0), (.deep, 35 - n * 10), (.core, 20), (.rem, 10 + n * 8), (.awake, 3)] {
+                data.sleep.append(SleepSpan(start: date, end: date + minutes * 60, stage: stage))
+                date += minutes * 60
+            }
+        }
+        data.sleep = WatchData.tidy(data.sleep, in: range)
+        for time in stride(from: 2700, to: range.duration, by: 900) {
+            data.respiratoryRate.append(Reading(date: range.start + time, value: random.next(in: 13...17).rounded()))
+        }
+        for time in stride(from: 0, to: range.duration, by: 300) {
+            data.heartRate.append(Reading(date: range.start + time, value: random.next(in: 50...64).rounded()))
+        }
+        for time in stride(from: 1800, to: range.duration, by: 1800) {
+            data.spo2.append(Reading(date: range.start + time, value: random.next(in: 93...98).rounded()))
+        }
+        for time in stride(from: 3600, to: range.duration, by: 7200) {
+            data.variability.append(Reading(date: range.start + time, value: random.next(in: 35...60).rounded()))
+        }
+        data.wristTemperature = WristTemperature(value: 35.4, earlier: [35.0, 35.1, 35.2, 35.0, 35.2])
+        data.hasElevatedDisturbances = false
         return data
     }
 
@@ -138,11 +167,12 @@ struct SampleView: View {
             if let report {
                 switch screen {
                 case .home, .homeNoRing, .recording: ContentView(model: model)
-                case .night, .nightEnd: NavigationStack { NightView(model: model, night: report.night) }
-                case .timeline:
+                case .night, .sleep, .nightEnd: NavigationStack { NightView(model: model, night: report.night) }
+                case .timeline, .timelineEnd, .timelineNoRing:
                     List {
+                        let range = DateInterval(start: report.range.lowerBound, end: report.range.upperBound)
                         TimelineView(model: model, report: report, episodes: model.detector.episodes(in: report.slots),
-                                     ring: SampleNight.ring(in: DateInterval(start: report.range.lowerBound, end: report.range.upperBound)),
+                                     ring: SampleNight.ring(in: range), watch: SampleNight.watch(in: range),
                                      position: $position)
                     }
                 case .episodes, .episodesEnd: NavigationStack { EpisodesView(model: model, report: report, episodes: model.detector.episodes(in: report.slots), showOnTimeline: { _ in }, hiddenChanged: {}) }
@@ -158,7 +188,7 @@ struct SampleView: View {
             let loaded = await Task.detached { NightReport.load(night) }.value
             if screen == .recording { model.showSampleRecording() }
             // These show the night outside ContentView, and it has to count as open to be shared.
-            if screen == .night || screen == .nightEnd { model.path = [loaded.night] }
+            if screen == .night || screen == .sleep || screen == .nightEnd { model.path = [loaded.night] }
             if screen == .review {
                 var sample = Review(loaded, threshold: 0.5)
                 // One of each answer, after a clip that's still to check, so the list opens at the top.
@@ -168,10 +198,11 @@ struct SampleView: View {
             report = loaded
             // The screens load their own copy of the night and draw the charts after they appear.
             try? await Task.sleep(for: .seconds(3))
-            if screen == .nightEnd || screen == .episodesEnd {
+            if [.sleep, .timelineEnd, .nightEnd, .episodesEnd].contains(screen) {
                 // Rows get their real heights only as they appear, so the first scroll can fall short.
                 for _ in 0..<3 {
-                    scrollToEnd()
+                    // Sleep is the section after the summary.
+                    if screen == .sleep { scroll(toSection: 1) } else { scrollToEnd() }
                     try? await Task.sleep(for: .seconds(0.5))
                 }
             }
@@ -179,13 +210,22 @@ struct SampleView: View {
         }
     }
 
-    /// A `List` ignores `defaultScrollAnchor`, so this scrolls the view behind it.
-    private func scrollToEnd() {
+    /// A `List` ignores `defaultScrollAnchor`, so these scroll the view behind it.
+    private func findScrollView() -> UIScrollView? {
         func find(in view: UIView) -> UIScrollView? {
             view as? UIScrollView ?? view.subviews.lazy.compactMap(find).first
         }
         let windows = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.flatMap(\.windows)
-        guard let found = windows.lazy.compactMap(find).first else { return }
+        return windows.lazy.compactMap(find).first
+    }
+
+    private func scroll(toSection section: Int) {
+        guard let list = findScrollView() as? UICollectionView, section < list.numberOfSections else { return }
+        list.scrollToItem(at: IndexPath(item: 0, section: section), at: .top, animated: false)
+    }
+
+    private func scrollToEnd() {
+        guard let found = findScrollView() else { return }
         guard let list = found as? UICollectionView else {
             found.contentOffset.y = max(0, found.contentSize.height + found.adjustedContentInset.bottom - found.bounds.height)
             return
