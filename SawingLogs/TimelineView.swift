@@ -398,7 +398,7 @@ struct TimelineView: View {
                             let isOn = hidden[shows: series]
                             HStack(spacing: 4) {
                                 // Loudness is gray either way, so color alone wouldn't tell.
-                                Image(systemName: isOn ? "circle.fill" : "circle").imageScale(.small)
+                                if !isOn { Image(systemName: "eye.slash").imageScale(.small) }
                                 Text(name(of: series)).foregroundStyle(isOn ? AnyShapeStyle(.tint) : AnyShapeStyle(.secondary))
                                 if isOn, let date { Text(value(of: series, at: date) ?? "–").fontWeight(.semibold).monospacedDigit() }
                             }
