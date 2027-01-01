@@ -6,6 +6,8 @@ struct NightView: View {
     @State private var report: NightReport?
     @State private var ring = RingData()
     @State private var ringMessage: String?
+    @State private var watch = WatchData()
+    @State private var watchMessage: String?
     @State private var review: Review?
     @State private var confirmingDelete = false
     @State private var export: URL?
@@ -28,8 +30,9 @@ struct NightView: View {
                 }
                 let episodes = model.detector.episodes(in: report.slots)
                 summary(report, episodes)
+                SleepSection(report: report, detector: model.detector, watch: watch, message: watchMessage)
                 Section("Timeline") {
-                    TimelineView(model: model, report: report, episodes: episodes, ring: ring, position: $position)
+                    TimelineView(model: model, report: report, episodes: episodes, ring: ring, watch: watch, position: $position)
                         .id("timeline")
                     if let ringMessage { Text(ringMessage).font(.footnote).foregroundStyle(.secondary) }
                 }
@@ -59,6 +62,7 @@ struct NightView: View {
             report = loaded
             if review == nil, let data = try? Data(contentsOf: night.reviewURL) { review = try? JSONDecoder().decode(Review.self, from: data) }
             await loadRing(loaded)
+            await loadWatch(loaded)
         }
         // A zip is a snapshot of the night, so new results or hidden episodes make it stale.
         .onChange(of: [model.revision, hiddenRevision]) { export = nil }
@@ -85,12 +89,11 @@ struct NightView: View {
             } else {
                 Text("No audio was kept.")
             }
-            if let low = ring.spo2.map(\.value).min(), let high = ring.spo2.map(\.value).max() {
-                LabeledContent("SpO2 range", value: "\(low.formatted(.number.precision(.fractionLength(0))))–\(high.formatted(.number.precision(.fractionLength(0))))%")
-            }
-            if let low = ring.heartRate.map(\.value).min(), let high = ring.heartRate.map(\.value).max() {
-                LabeledContent("Heart rate range", value: "\(low.formatted(.number.precision(.fractionLength(0))))–\(high.formatted(.number.precision(.fractionLength(0)))) bpm")
-            }
+            // The Watch measures far less often, so it only stands in when there's nothing from the ring.
+            if let range = ring.spo2.valueRange { LabeledContent("SpO2 range", value: "\(range)%") }
+            else if let range = watch.spo2.valueRange { LabeledContent("SpO2 range (Watch)", value: "\(range)%") }
+            if let range = ring.heartRate.valueRange { LabeledContent("Heart rate range", value: "\(range) bpm") }
+            else if let range = watch.heartRate.valueRange { LabeledContent("Heart rate range (Watch)", value: "\(range) bpm") }
             if ring.skipped > 0 { Text("\(ring.skipped) empty ring readings left out.").font(.footnote).foregroundStyle(.secondary) }
         }
     }
@@ -152,11 +155,24 @@ struct NightView: View {
 
     private func loadRing(_ report: NightReport) async {
         do {
-            ring = try await HealthReader().read(DateInterval(start: report.range.lowerBound, end: report.range.upperBound))
+            ring = try await HealthReader().readRing(DateInterval(start: report.range.lowerBound, end: report.range.upperBound))
             // Health never reveals whether reading was refused.
             ringMessage = ring.isEmpty ? "No ring readings found. Sync the ring in ViHealth, then open this night again. If it's synced, check that Sawing Logs may read oxygen and heart rate in the Health app." : nil
         } catch {
             ringMessage = "Couldn't read Health: \(error.localizedDescription)"
+        }
+    }
+
+    private func loadWatch(_ report: NightReport) async {
+        do {
+            watch = try await HealthReader().readWatch(DateInterval(start: report.range.lowerBound, end: report.range.upperBound))
+            watchMessage = if watch.isEmpty {
+                "No Apple Watch data found. If you wore it, give it time to reach the iPhone, then open this night again. Also check that Sawing Logs may read sleep in the Health app."
+            } else if watch.sleep.isEmpty {
+                "No sleep stages found. The Watch needs Track Sleep with Apple Watch turned on, and can add the stages some time after you wake up."
+            } else { nil }
+        } catch {
+            watchMessage = "Couldn't read Health: \(error.localizedDescription)"
         }
     }
 

@@ -1,6 +1,6 @@
 # Sawing Logs
 
-An iPhone app that records the night, finds the snoring, and shows it on one timeline with SpO2 and heart rate from a Wellue O2Ring.
+An iPhone app that records the night, finds the snoring, and shows it on one timeline with sleep stages from an Apple Watch and SpO2 and heart rate from a Wellue O2Ring.
 
 **Not a medical device.** It shows what was recorded and doesn't diagnose anything. It is an early personal project: snore detection hasn't been validated.
 
@@ -11,7 +11,8 @@ An iPhone app that records the night, finds the snoring, and shows it on one tim
 - Shows on the start screen whether an O2Ring is nearby, or connected to the iPhone by another app such as ViHealth. It can't tell whether the ring is on your finger or recording.
 - Finds snoring after you tap Stop, using Apple's built-in sound classifier.
 - Sums up the night in a grid with one square for every 5 minutes, colored by how much of that time was snoring.
-- Shows snoring, loudness, SpO2 and heart rate on a shared time axis. Drag across it to pick a moment and play it.
+- Shows how long you spent in each sleep stage and how much of it was snoring, with the Watch's breathing disturbances result, respiratory rate, heart rate variability and wrist temperature.
+- Shows snoring, sleep stages, loudness, SpO2, heart rate, respiratory rate and heart rate variability on a shared time axis. Drag across it to pick a moment and play it.
 - Lists every snoring episode with its waveform, colored by confidence, to play, find on the timeline or hide. Sorts them by time, duration, confidence or loudness, and marks those with a steady rhythm.
 - Marks every gap in the recording, with a reason if one is known.
 - Estimates its own accuracy with a listening check: a list of short clips with their waveforms and confidence, to mark as snoring or not. The confidence needed to count as snoring is set there.
@@ -30,6 +31,8 @@ Needs Xcode 27.2, iOS 27.2 and [XcodeGen](https://github.com/yonaskolb/XcodeGen)
 The project uses a private package, [BugFiler](https://github.com/danfoygel/bugfiler), so building it in any configuration needs git access to that repository. Without that, remove it from `project.yml` along with the "Bug reports" script, delete `SawingLogs/BugReports.swift`, and remove `.modifier(BugReportsRoot(…))` and the `.reportsBugs()` lines.
 
 SpO2 and heart rate are read from the overnight series that the ViHealth app saves to Apple Health. Everything else works without a ring.
+
+Sleep stages, respiratory rate, breathing disturbances, heart rate variability and wrist temperature are read from what Apple Watch saves to Apple Health when it's worn to bed with sleep tracking on. They appear after the Watch has synced, which can be some time after waking up. Breathing disturbances needs a Series 9, Ultra 2, SE 3 or later. Wrist temperature is compared with the average of the 30 days before, once there are 5 nights. The Watch's heart rate and SpO2 are used only on nights with none from the ring, because it measures them far less often.
 
 ## Bug reports
 
